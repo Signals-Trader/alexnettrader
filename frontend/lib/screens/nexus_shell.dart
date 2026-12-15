@@ -157,20 +157,56 @@ class _NexusShellState extends State<NexusShell> {
 
     final slot = _current15mSlot();
     final sigKey = '${slot}_${sigType}_${smc.grade}_${smc.session}';
-    final slTxt = smc.sl != null
-        ? 'Entry \$${formatNumber(smc.entry ?? price)} • SL \$${formatNumber(smc.sl!)} • TP1 \$${formatNumber(smc.tp1 ?? 0)} • TP2 \$${formatNumber(smc.tp2 ?? 0)}'
-        : 'PDH \$${formatNumber(smc.pdh)} • PDL \$${formatNumber(smc.pdl)}';
+    final atr = smc.atr14 > 0 ? smc.atr14 : 4.0;
+    final entryVal = smc.entry ?? price;
+    final slVal = smc.sl ??
+        (sigType == 'BUY'
+            ? entryVal - atr * 1.0
+            : (sigType == 'SELL' ? entryVal + atr * 1.0 : 0.0));
+    final tp1Val = smc.tp1 ??
+        (sigType == 'BUY'
+            ? entryVal + atr * 1.0
+            : (sigType == 'SELL' ? entryVal - atr * 1.0 : 0.0));
+    final tp2Val = smc.tp2 ??
+        (sigType == 'BUY'
+            ? entryVal + atr * 2.0
+            : (sigType == 'SELL' ? entryVal - atr * 2.0 : 0.0));
+    final tp3Val = smc.tp3 ??
+        (sigType == 'BUY'
+            ? entryVal + atr * 3.0
+            : (sigType == 'SELL' ? entryVal - atr * 3.0 : 0.0));
+
+    // Expiration time in Cambodia local time (UTC+7)
+    final nowUtc = DateTime.now().toUtc();
+    final nowKh = nowUtc.add(const Duration(hours: 7));
+    final next15Min = ((nowKh.minute ~/ 15) + 1) * 15;
+    final expKh = DateTime(nowKh.year, nowKh.month, nowKh.day, nowKh.hour)
+        .add(Duration(minutes: next15Min));
+    final expStr =
+        '${expKh.hour.toString().padLeft(2, '0')}:${expKh.minute.toString().padLeft(2, '0')}';
+
+    final stopTimeTxt = switch (smc.session) {
+      'LDN KZ' => 'ម៉ោងគួរឈប់: 16:00 (ចប់ London KZ)',
+      'NY KZ' => 'ម៉ោងគួរឈប់: 21:00 (ចប់ NY KZ)',
+      'LONDON' => 'ម៉ោងគួរឈប់: 16:00 • ប្រយ័ត្នមុន NY Open',
+      'NEW YORK' => 'ម៉ោងគួរឈប់: 04:00 ទៀបភ្លឺ (ចប់ NY)',
+      _ => 'គួរឈប់ជួញដូរឥឡូវ (ក្រៅម៉ោង London/NY • Liquidity ទាប)',
+    };
+
+    final slTxt = sigType == 'WAIT'
+        ? 'PDH \$${formatNumber(smc.pdh)} • PDL \$${formatNumber(smc.pdl)}'
+        : 'Entry \$${formatNumber(entryVal)} • SL \$${formatNumber(slVal)} • TP1 \$${formatNumber(tp1Val)} • TP2 \$${formatNumber(tp2Val)} • TP3 \$${formatNumber(tp3Val)}';
 
     final consensusTxt = sigType == 'BUY'
-        ? 'SMC ${smc.grade} (${smc.score}/100) • Scalper ${scalp?.signal ?? "NONE"} • HTF ${smc.htfBias}'
+        ? 'SMC ${smc.grade} (${smc.score}/100) • HTF ${smc.htfBias} • ${smc.zone}'
         : (sigType == 'SELL'
-            ? 'SMC ${smc.grade} (${smc.score}/100) • Scalper ${scalp?.signal ?? "NONE"} • HTF ${smc.htfBias}'
+            ? 'SMC ${smc.grade} (${smc.score}/100) • HTF ${smc.htfBias} • ${smc.zone}'
             : 'SMC ${smc.signal} (${smc.score}/100) • Scalper ${scalp?.signal ?? "HOLD"} • ${smc.zone}');
 
     final title = sigType == 'BUY'
-        ? 'គួរទិញ (BUY 15M) XAU/USD @ \$${formatNumber(price)}'
+        ? 'គួរទិញ (BUY 15M) XAU/USD @ \$${formatNumber(entryVal)}'
         : (sigType == 'SELL'
-            ? 'គួរលក់ (SELL 15M) XAU/USD @ \$${formatNumber(price)}'
+            ? 'គួរលក់ (SELL 15M) XAU/USD @ \$${formatNumber(entryVal)}'
             : 'មិនទាន់ដល់ពេលល្អទេ • រង់ចាំ 15M បន្ទាប់');
 
     final body = 'តម្លៃ \$${formatNumber(price)} • $consensusTxt • $slTxt';
@@ -178,6 +214,10 @@ class _NexusShellState extends State<NexusShell> {
     final riskTxt = hub.riskWarning.isNotEmpty
         ? hub.riskWarning
         : 'ATR ${smc.atr14.toStringAsFixed(2)} pts • ${smc.session}';
+
+    final adviceTxt = sigType == 'WAIT'
+        ? 'កុំទាន់ចូល Order! រង់ចាំ Sweep + BOS ច្បាស់លាស់ និងតម្លៃចូលតំបន់ OB/FVG ដើម្បីការពារដើមទុន។'
+        : 'ដល់ TP1 បិទ 50% រួចរំកិល SL មកចំណុចចូល (Break-Even) • ហានិភ័យណែនាំ ${_riskPercent.toStringAsFixed(1)}%។';
 
     final newAlert = <String, String>{
       'type': sigType,
@@ -187,30 +227,33 @@ class _NexusShellState extends State<NexusShell> {
       'time': '15M • ${hub.analyzedAt.isNotEmpty ? hub.analyzedAt : 'Live'}',
       'slot': slot,
       'symbol': 'XAUUSD',
+      'entry': '\$${formatNumber(entryVal)}',
+      'sl': sigType == 'WAIT' ? '-' : '\$${formatNumber(slVal)}',
+      'tp1': sigType == 'WAIT' ? '-' : '\$${formatNumber(tp1Val)}',
+      'tp2': sigType == 'WAIT' ? '-' : '\$${formatNumber(tp2Val)}',
+      'tp3': sigType == 'WAIT' ? '-' : '\$${formatNumber(tp3Val)}',
+      'expiry': 'អស់សុពលភាពម៉ោង $expStr (ម៉ោងកម្ពុជា)',
+      'stopTime': stopTimeTxt,
+      'advice': adviceTxt,
+      'pdh': '\$${formatNumber(smc.pdh)}',
+      'pdl': '\$${formatNumber(smc.pdl)}',
+      'atr': '${atr.toStringAsFixed(2)} pts',
     };
 
     final isNewSlotOrForced =
         forceNotify || (_lastAlertSignature != sigKey && isScheduled15m);
 
     setState(() {
-      final list = List<Map<String, String>>.from(_liveAlerts)
-          .where((e) => e['time'] != 'Connecting')
-          .toList();
-      if (isNewSlotOrForced) {
-        if (list.isNotEmpty && list.first['slot'] == slot && !forceNotify) {
-          list[0] = newAlert;
-        } else {
-          list.insert(0, newAlert);
-        }
-        if (list.length > 10) list.removeLast();
-        _liveAlertsState = list;
+      if (isNewSlotOrForced || _liveAlerts.any((e) => e['time'] == 'Connecting')) {
+        // Keep ONLY 1 latest Signal card (new signal replaces the old one)
+        _liveAlertsState = [newAlert];
       }
 
       if (isNewSlotOrForced && (_lastAlertSignature != null || forceNotify)) {
-        _unreadNotifications += 1;
+        _unreadNotifications = 1;
         if (_autoAlertPopup) {
           _activePopupAlert = newAlert;
-          Future.delayed(const Duration(seconds: 7), () {
+          Future.delayed(const Duration(seconds: 8), () {
             if (mounted && _activePopupAlert == newAlert) {
               setState(() => _activePopupAlert = null);
             }
@@ -223,7 +266,7 @@ class _NexusShellState extends State<NexusShell> {
     if (isNewSlotOrForced && _phonePushEnabled) {
       await sendPhoneNotification(
         title,
-        '$body\n$riskTxt',
+        '$slTxt\n⏰ អស់សុពលភាពម៉ោង $expStr • $stopTimeTxt\n💡 $adviceTxt',
       );
     }
   }
@@ -583,9 +626,91 @@ class _NexusShellState extends State<NexusShell> {
                               n['body'] ?? '',
                               style: const TextStyle(
                                 color: NexusColors.textSecondary,
-                                fontSize: 12,
+                                fontSize: 11.5,
                               ),
                             ),
+                            if (type == 'BUY' || type == 'SELL') ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  _sigLevelChip(
+                                      'ENTRY', n['entry'] ?? '-', NexusColors.cyan),
+                                  _sigLevelChip(
+                                      'SL', n['sl'] ?? '-', NexusColors.red),
+                                  _sigLevelChip(
+                                      'TP1', n['tp1'] ?? '-', NexusColors.green),
+                                  _sigLevelChip(
+                                      'TP2', n['tp2'] ?? '-', NexusColors.green),
+                                  _sigLevelChip(
+                                      'TP3', n['tp3'] ?? '-', NexusColors.green),
+                                ],
+                              ),
+                            ],
+                            if ((n['expiry'] ?? '').isNotEmpty ||
+                                (n['stopTime'] ?? '').isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: NexusColors.cyan.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: NexusColors.cyan.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if ((n['expiry'] ?? '').isNotEmpty)
+                                      Text(
+                                        '⏰ ${n['expiry']} • នៅសល់ ${_formatCountdown(_secondsToNext15m)}',
+                                        style: const TextStyle(
+                                          color: NexusColors.cyan,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    if ((n['stopTime'] ?? '').isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '🛑 ${n['stopTime']}',
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 10.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if ((n['advice'] ?? '').isNotEmpty) ...[
+                              const SizedBox(height: 7),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: NexusColors.green.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: NexusColors.green.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                child: Text(
+                                  '💡 ${n['advice']}',
+                                  style: const TextStyle(
+                                    color: NexusColors.green,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
                             if ((n['risk'] ?? '').isNotEmpty) ...[
                               const SizedBox(height: 7),
                               Container(
@@ -631,6 +756,25 @@ class _NexusShellState extends State<NexusShell> {
           ),
         );
       },
+    );
+  }
+
+  Widget _sigLevelChip(String label, String val, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        '$label: $val',
+        style: TextStyle(
+          color: color,
+          fontSize: 10.5,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
     );
   }
 
