@@ -1,0 +1,100 @@
+import asyncio
+from datetime import datetime, timezone
+from typing import List
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.models import (
+    HomeDashboardResponse,
+    MarketAnalysisResponse,
+    SignalsHubResponse,
+    SymbolSummary,
+)
+from app.services.market_analyzer import (
+    POPULAR_SYMBOLS,
+    _fetch_tvc_gold_quote,
+    analyze_symbol,
+    fetch_gold_news,
+    get_home_dashboard,
+    get_signals_hub,
+)
+
+app = FastAPI(
+    title="NEXUS Market Analysis API",
+    description="Python FastAPI backend for NEXUS market intelligence & signals",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+async def health_check() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/symbols", response_model=List[SymbolSummary])
+async def list_symbols() -> List[SymbolSummary]:
+    return POPULAR_SYMBOLS
+
+
+@app.get("/api/dashboard", response_model=HomeDashboardResponse)
+async def home_dashboard(
+    symbol: str = "XAUUSD", timeframe: str = "1D"
+) -> HomeDashboardResponse:
+    return await get_home_dashboard(symbol=symbol, timeframe=timeframe)
+
+
+@app.get("/api/signals", response_model=SignalsHubResponse)
+async def signals_hub(
+    timeframe: str = "5M", sensitivity: str = "Standard"
+) -> SignalsHubResponse:
+    return await get_signals_hub(timeframe=timeframe, sensitivity=sensitivity)
+
+
+@app.get("/api/analyze/{symbol}", response_model=MarketAnalysisResponse)
+async def get_market_analysis(
+    symbol: str, timeframe: str = "1D"
+) -> MarketAnalysisResponse:
+    return await analyze_symbol(symbol=symbol, timeframe=timeframe)
+
+
+@app.get("/api/news")
+async def get_market_news() -> list[dict[str, str]]:
+    return await fetch_gold_news()
+
+
+@app.get("/api/tick")
+async def live_tvc_tick() -> dict[str, object]:
+    quote = await _fetch_tvc_gold_quote()
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    if quote is None:
+        return {"ok": False, "ts": now_ts}
+    return {
+        "ok": True,
+        "symbol": "TVC:GOLD",
+        "price": round(quote["close"], 2),
+        "open": round(quote["open"], 2),
+        "high": round(quote["high"], 2),
+        "low": round(quote["low"], 2),
+        "change_pct": round(quote["change_pct"], 2),
+        "ts": now_ts,
+    }
+
+
+@app.websocket("/ws/live")
+async def ws_live_tvc(websocket: WebSocket) -> None:
+    await websocket.accept()
+    try:
+        while True:
+            tick = await live_tvc_tick()
+            await websocket.send_json(tick)
+            await asyncio.sleep(2.0)
+    except WebSocketDisconnect:
+        pass
