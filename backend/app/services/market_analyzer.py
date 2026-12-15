@@ -127,7 +127,7 @@ async def _fetch_tvc_gold_quote() -> dict[str, float] | None:
     """Fetch real-time TVC:GOLD Spot quote from TradingView scanner (cached 2s)."""
     now = time.monotonic()
     cached = _TVC_CACHE.get("data")
-    if cached is not None and (now - float(_TVC_CACHE.get("ts", 0.0))) < 2.0:
+    if cached is not None and (now - float(_TVC_CACHE.get("ts", 0.0))) < 1.0:
         return dict(cached)
 
     url = "https://scanner.tradingview.com/cfd/scan"
@@ -203,7 +203,8 @@ async def _fetch_yahoo_candles(
             if None in (c, o, h, l):
                 continue
             fmt = "%H:%M" if interval in ("1m", "5m", "15m", "1h") else "%b %d"
-            dt = datetime.fromtimestamp(ts, tz=timezone.utc).strftime(fmt)
+            kh_tz = timezone(timedelta(hours=7))
+            dt = datetime.fromtimestamp(ts, tz=kh_tz).strftime(fmt)
             candles.append(
                 CandlePoint(
                     timestamp=dt,

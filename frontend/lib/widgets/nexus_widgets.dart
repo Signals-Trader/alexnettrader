@@ -1068,6 +1068,7 @@ class _CandlestickPainter extends CustomPainter {
 
     // ICT Concepts [SB]: Order Blocks (+OB/-OB), FVG, and Volume Imbalance (VI)
     if (showIctZones && ictZones.isNotEmpty) {
+      final usedLabelYs = <double>[];
       for (final z in ictZones) {
         final startX = (z.startIndex.clamp(0, candles.length - 1)) * slotWidth;
         final yTop = (priceHeight - ((z.top - minLow) / priceRange) * priceHeight)
@@ -1077,7 +1078,7 @@ class _CandlestickPainter extends CustomPainter {
         final rect = Rect.fromLTRB(
           startX,
           math.min(yTop, yBot),
-          chartWidth,
+          chartWidth - 6,
           math.max(yTop, yBot) + (z.kind == 'VI' ? 2.0 : 0.0),
         );
         final zoneColor = z.kind == 'VI'
@@ -1085,30 +1086,42 @@ class _CandlestickPainter extends CustomPainter {
             : (z.isBull ? NexusColors.green : NexusColors.red);
         canvas.drawRect(
           rect,
-          Paint()..color = zoneColor.withValues(alpha: z.kind == 'OB' ? 0.14 : 0.10),
+          Paint()..color = zoneColor.withValues(alpha: z.kind == 'OB' ? 0.13 : 0.09),
         );
         canvas.drawRect(
           rect,
           Paint()
-            ..color = zoneColor.withValues(alpha: 0.45)
+            ..color = zoneColor.withValues(alpha: 0.42)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 0.8,
         );
-        final zTp = TextPainter(
-          text: TextSpan(
-            text: z.label,
-            style: TextStyle(
-              color: zoneColor.withValues(alpha: 0.95),
-              fontSize: 7.5,
-              fontWeight: FontWeight.bold,
+        // Place label cleanly on the left side of the zone (never colliding with right price badge)
+        final labelY = (rect.top + 2.0).clamp(2.0, priceHeight - 13.0);
+        final overlaps = usedLabelYs.any((y) => (y - labelY).abs() < 11.0);
+        if (!overlaps) {
+          usedLabelYs.add(labelY);
+          final zTp = TextPainter(
+            text: TextSpan(
+              text: z.label,
+              style: TextStyle(
+                color: zoneColor.withValues(alpha: 0.95),
+                fontSize: 7.5,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        zTp.paint(
-          canvas,
-          Offset(math.max(startX + 3, chartWidth - zTp.width - 4), rect.top + 1.5),
-        );
+            textDirection: TextDirection.ltr,
+          )..layout();
+          final lx = (startX + 4.0).clamp(2.0, chartWidth - zTp.width - 14.0);
+          final bgRect = RRect.fromRectAndRadius(
+            Rect.fromLTWH(lx - 2, labelY - 1, zTp.width + 4, zTp.height + 2),
+            const Radius.circular(3),
+          );
+          canvas.drawRRect(
+            bgRect,
+            Paint()..color = const Color(0xCC060A15),
+          );
+          zTp.paint(canvas, Offset(lx, labelY));
+        }
       }
     }
 

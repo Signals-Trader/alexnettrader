@@ -84,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (_) => _load(silent: true),
     );
     _tickTimer = Timer.periodic(
-      const Duration(seconds: 3),
+      const Duration(milliseconds: 1500),
       (_) => _pollLiveTick(),
     );
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -1120,23 +1120,6 @@ class _HomeScreenState extends State<HomeScreen> {
             showIctZones: _showIct,
             ictZones: data.ictZones ?? const [],
             countdownText: _countdown,
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: NexusColors.bgDark.withValues(alpha: 0.65),
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: NexusColors.cardBorder.withValues(alpha: 0.6)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _chartStat('ខ្ពស់', formatNumber(periodHigh, decimals: periodHigh > 100 ? 2 : 4)),
-                _chartStat('ទាប', formatNumber(periodLow, decimals: periodLow > 100 ? 2 : 4)),
-                _chartStat('នាទី', _timeframe),
-              ],
-            ),
           ),
         ],
       ),
