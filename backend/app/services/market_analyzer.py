@@ -220,11 +220,21 @@ async def _fetch_tradingview_candles(
     return list(cached[1]) if cached is not None else None
 
 
+_TVC_CLIENT: httpx.AsyncClient | None = None
+
+
+def _get_tvc_client() -> httpx.AsyncClient:
+    global _TVC_CLIENT
+    if _TVC_CLIENT is None or _TVC_CLIENT.is_closed:
+        _TVC_CLIENT = httpx.AsyncClient(timeout=3.0)
+    return _TVC_CLIENT
+
+
 async def _fetch_tvc_gold_quote() -> dict[str, float] | None:
-    """Fetch real-time TVC:GOLD Spot quote from TradingView scanner (cached 1s)."""
+    """Fetch real-time TVC:GOLD Spot quote from TradingView scanner (cached 0.3s)."""
     now = time.monotonic()
     cached = _TVC_CACHE.get("data")
-    if cached is not None and (now - float(_TVC_CACHE.get("ts", 0.0))) < 1.0:
+    if cached is not None and (now - float(_TVC_CACHE.get("ts", 0.0))) < 0.3:
         res_q = dict(cached)
         res_q["tv_ts"] = float(int(time.time()) + _TV_CLOCK_OFFSET)
         return res_q
@@ -235,23 +245,23 @@ async def _fetch_tvc_gold_quote() -> dict[str, float] | None:
         "columns": ["close", "open", "high", "low", "change", "volume"],
     }
     try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
-            resp = await client.post(url, json=payload)
-            resp.raise_for_status()
-            data = resp.json().get("data", [])
-            if data:
-                d = data[0]["d"]
-                quote = {
-                    "close": float(d[0]),
-                    "open": float(d[1]),
-                    "high": float(d[2]),
-                    "low": float(d[3]),
-                    "change_pct": float(d[4]),
-                    "tv_ts": float(int(time.time()) + _TV_CLOCK_OFFSET),
-                }
-                _TVC_CACHE["ts"] = now
-                _TVC_CACHE["data"] = quote
-                return dict(quote)
+        client = _get_tvc_client()
+        resp = await client.post(url, json=payload)
+        resp.raise_for_status()
+        data = resp.json().get("data", [])
+        if data:
+            d = data[0]["d"]
+            quote = {
+                "close": float(d[0]),
+                "open": float(d[1]),
+                "high": float(d[2]),
+                "low": float(d[3]),
+                "change_pct": float(d[4]),
+                "tv_ts": float(int(time.time()) + _TV_CLOCK_OFFSET),
+            }
+            _TVC_CACHE["ts"] = now
+            _TVC_CACHE["data"] = quote
+            return dict(quote)
     except Exception:
         pass
     if cached is not None:

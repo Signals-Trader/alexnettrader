@@ -415,4 +415,24 @@ class ApiService {
       ),
     );
   }
+
+  Future<Map<String, dynamic>?> fetchCrtAiAgent(
+    String timeframe, {
+    double balance = 1000.0,
+    double riskPct = 1.0,
+  }) async {
+    try {
+      final res = await http
+          .get(
+            Uri.parse(
+              '$baseUrl/api/ai-agent?timeframe=${Uri.encodeComponent(timeframe)}&balance=$balance&risk_pct=$riskPct',
+            ),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
 }

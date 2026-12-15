@@ -13,8 +13,10 @@ from app.models import (
     SignalsHubResponse,
     SymbolSummary,
 )
+from app.services.crt_ai_agent import run_crt_ai_agent
 from app.services.market_analyzer import (
     POPULAR_SYMBOLS,
+    _fetch_tradingview_candles,
     _fetch_tvc_gold_quote,
     analyze_symbol,
     fetch_gold_news,
@@ -72,6 +74,58 @@ async def get_market_analysis(
 @app.get("/api/news")
 async def get_market_news() -> list[dict[str, str]]:
     return await fetch_gold_news()
+
+
+@app.get("/api/ai-agent")
+async def crt_ai_agent_endpoint(
+    timeframe: str = "1H",
+    balance: float = 1000.0,
+    risk_pct: float = 1.0,
+) -> dict[str, object]:
+    tf = timeframe.upper()
+    if tf not in ("5M", "1H", "4H"):
+        tf = "1H"
+    tv_candles, quote = await asyncio.gather(
+        _fetch_tradingview_candles(timeframe=tf, count=60),
+        _fetch_tvc_gold_quote(),
+    )
+    candle_dicts: list[dict[str, object]] = []
+    if tv_candles:
+        candle_dicts = [
+            {
+                "timestamp": c.timestamp,
+                "open": c.open,
+                "high": c.high,
+                "low": c.low,
+                "close": c.close,
+                "volume": c.volume,
+            }
+            for c in tv_candles
+        ]
+    else:
+        analysis = await analyze_symbol(symbol="XAUUSD", timeframe=tf)
+        candle_dicts = [
+            {
+                "timestamp": c.timestamp,
+                "open": c.open,
+                "high": c.high,
+                "low": c.low,
+                "close": c.close,
+                "volume": c.volume,
+            }
+            for c in analysis.candles
+        ]
+    live_price = round(quote["close"], 2) if quote else None
+    result = run_crt_ai_agent(
+        candles=candle_dicts,
+        timeframe=tf,
+        balance=balance,
+        risk_pct=risk_pct,
+        live_price=live_price,
+    )
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    result["tv_ts"] = int(quote.get("tv_ts", now_ts)) if quote else now_ts
+    return result
 
 
 @app.get("/api/tick")
