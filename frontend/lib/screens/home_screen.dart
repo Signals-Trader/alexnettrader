@@ -571,8 +571,6 @@ class _HomeScreenState extends State<HomeScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
         children: [
-          _buildCandlestickCard(data),
-          const SizedBox(height: 12),
           GestureDetector(
             onTap: () => _showAnalyzeSheet(data),
             child: _buildAiInsightCard(data.aiInsight),

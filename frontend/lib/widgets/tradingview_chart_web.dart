@@ -70,13 +70,16 @@ class _TradingViewChartWidgetState extends State<TradingViewChartWidget> {
       "backgroundColor": "#060A15",
       "gridColor": "rgba(30, 43, 77, 0.35)",
       "allow_symbol_change": false,
-      "hide_top_toolbar": false,
+      "hide_top_toolbar": true,
       "hide_side_toolbar": true,
       "hide_legend": true,
       "hide_volume": true,
       "withdateranges": false,
       "save_image": false,
       "calendar": false,
+      "overrides": {
+        "scalesProperties.showCountdown": true
+      },
       "support_host": "https://www.tradingview.com"
     }
     </script>
