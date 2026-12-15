@@ -76,7 +76,9 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _activeSymbol = widget.selectedSymbol;
-    _load();
+    _data = _apiService.instantDashboard(_activeSymbol, _timeframe);
+    _loading = false;
+    _load(silent: true);
     _autoTimer = Timer.periodic(
       const Duration(seconds: 20),
       (_) => _load(silent: true),

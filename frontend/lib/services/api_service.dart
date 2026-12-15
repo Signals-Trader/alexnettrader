@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/market_analysis.dart';
+import 'local_cache.dart';
 
 class ApiService {
   static final Map<String, HomeDashboardData> _dashboardCache = {};
@@ -10,14 +11,48 @@ class ApiService {
   static final Map<String, Map<String, dynamic>> _analyzeCache = {};
   static List<Map<String, String>>? _newsCache;
 
-  HomeDashboardData? getCachedDashboard(String symbol, String timeframe) =>
-      _dashboardCache['${symbol.toUpperCase()}:$timeframe'];
+  HomeDashboardData? getCachedDashboard(String symbol, String timeframe) {
+    final key = '${symbol.toUpperCase()}:$timeframe';
+    final mem = _dashboardCache[key];
+    if (mem != null) return mem;
+    final raw = readLocalCache('nexus_dash_$key');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final parsed = HomeDashboardData.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
+        _dashboardCache[key] = parsed;
+        return parsed;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  HomeDashboardData instantDashboard(String symbol, String timeframe) =>
+      getCachedDashboard(symbol, timeframe) ??
+      (_dashboardCache.values.isNotEmpty
+          ? _dashboardCache.values.first
+          : _fallbackHomeDashboard(symbol));
 
   SignalsHubData? getCachedSignalsHub({
     String timeframe = '5M',
     String sensitivity = 'Standard',
-  }) =>
-      _signalsCache['$timeframe:$sensitivity'];
+  }) {
+    final key = '$timeframe:$sensitivity';
+    final mem = _signalsCache[key];
+    if (mem != null) return mem;
+    final raw = readLocalCache('nexus_sig_$key');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final parsed = SignalsHubData.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
+        _signalsCache[key] = parsed;
+        return parsed;
+      } catch (_) {}
+    }
+    return null;
+  }
 
   static String get baseUrl {
     if (kIsWeb) {
@@ -49,12 +84,13 @@ class ApiService {
           jsonDecode(response.body) as Map<String, dynamic>,
         );
         _dashboardCache[key] = data;
+        writeLocalCache('nexus_dash_$key', response.body);
         return data;
       }
     } catch (_) {
       // Fallback to cached live data on slow/weak internet
     }
-    return _dashboardCache[key] ??
+    return getCachedDashboard(symbol, timeframe) ??
         (_dashboardCache.values.isNotEmpty
             ? _dashboardCache.values.first
             : _fallbackHomeDashboard(symbol));
@@ -140,12 +176,16 @@ class ApiService {
           jsonDecode(response.body) as Map<String, dynamic>,
         );
         _signalsCache[key] = data;
+        writeLocalCache('nexus_sig_$key', response.body);
         return data;
       }
     } catch (_) {
       // Fallback to cached live signals on slow/weak internet
     }
-    return _signalsCache[key] ??
+    return getCachedSignalsHub(
+          timeframe: timeframe,
+          sensitivity: sensitivity,
+        ) ??
         (_signalsCache.values.isNotEmpty
             ? _signalsCache.values.first
             : _fallbackSignalsHub(timeframe: timeframe));

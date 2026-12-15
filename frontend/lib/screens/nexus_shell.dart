@@ -92,7 +92,9 @@ class _NexusShellState extends State<NexusShell> {
     super.initState();
     _last15mSlot = _current15mSlot();
     _secondsToNext15mState = _calcSecondsToNext15m();
-    _pollGoldAlerts(isScheduled15m: true);
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) _pollGoldAlerts(isScheduled15m: true);
+    });
     _alertTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) {
