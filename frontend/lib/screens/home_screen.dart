@@ -20,7 +20,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   final ApiService _apiService = ApiService();
   HomeDashboardData? _data;
   String _activeSymbol = 'XAUUSD';
@@ -46,10 +47,25 @@ class _HomeScreenState extends State<HomeScreen> {
   bool? _isTickInFlightState;
   bool? _isDashboardInFlightState;
   int? _tvClockOffsetSecState;
+  AnimationController? _reactorCtrlState;
+  bool? _aiScanningState;
+  String? _aiVerdictState;
+  int? _aiConfState;
+  double? _aiAtrState;
 
   bool get _isTickInFlight => _isTickInFlightState ?? false;
   bool get _isDashboardInFlight => _isDashboardInFlightState ?? false;
   int get _tvClockOffsetSec => _tvClockOffsetSecState ?? 0;
+  bool get _aiScanning => _aiScanningState ?? false;
+  String get _aiVerdict => _aiVerdictState ?? 'រង់ចាំ';
+  int get _aiConf => _aiConfState ?? 72;
+  double get _aiAtr => _aiAtrState ?? 4.15;
+
+  AnimationController get _reactorCtrl => _reactorCtrlState ??=
+      AnimationController(
+        vsync: this,
+        duration: const Duration(seconds: 4),
+      )..repeat();
 
   String get _countdown => _countdownState ?? _computeCountdown(_timeframe);
 
@@ -100,10 +116,49 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _reactorCtrlState?.dispose();
     _autoTimer?.cancel();
     _tickTimer?.cancel();
     _countdownTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _runAiReactorScan(HomeDashboardData data) async {
+    if (_aiScanning) return;
+    setState(() => _aiScanningState = true);
+    _reactorCtrl.duration = const Duration(milliseconds: 900);
+    _reactorCtrl.repeat();
+
+    final hub = await _apiService.fetchSignalsHub(timeframe: '15M');
+    await _load(silent: true);
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+
+    final smc = hub.smc;
+    final scalpSig = hub.scalper?.signal ?? 'HOLD';
+    final blocked = hub.riskWarning.contains('មិនទាន់ដល់ពេលល្អទេ') ||
+        smc.session == 'OFF' ||
+        smc.signal == 'NONE';
+    String verdict = 'រង់ចាំ';
+    if (!blocked) {
+      if (smc.signal.startsWith('BUY') && scalpSig != 'SELL') {
+        verdict = 'គួរទិញ';
+      } else if (smc.signal.startsWith('SELL') && scalpSig != 'BUY') {
+        verdict = 'គួរលក់';
+      }
+    }
+
+    _reactorCtrl.duration = const Duration(seconds: 4);
+    _reactorCtrl.repeat();
+    setState(() {
+      _aiScanningState = false;
+      _aiVerdictState = verdict;
+      _aiConfState = smc.score > 0 ? smc.score : hub.overallConfidence;
+      _aiAtrState = smc.atr14 > 0 ? smc.atr14 : 4.15;
+    });
+    if (mounted) {
+      _showAnalyzeSheet(_data ?? data);
+    }
   }
 
   Future<void> _pollLiveTick() async {
@@ -569,8 +624,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 92),
         children: [
+          _buildAiReactorHero(data),
+          const SizedBox(height: 16),
           GestureDetector(
             onTap: () => _showAnalyzeSheet(data),
             child: _buildAiInsightCard(data.aiInsight),
@@ -579,6 +636,348 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildQuickActions(data),
         ],
       ),
+    );
+  }
+
+  Widget _buildAiReactorHero(HomeDashboardData data) {
+    final livePrice = _livePriceOverride ?? data.currentPrice;
+    final candles = data.candles;
+    final highLevel = candles.isEmpty
+        ? livePrice + 18
+        : candles.map((e) => e.high).reduce(math.max);
+    final lowLevel = candles.isEmpty
+        ? livePrice - 18
+        : candles.map((e) => e.low).reduce(math.min);
+
+    final verdictColor = _aiVerdict == 'គួរទិញ'
+        ? const Color(0xFF10E88A)
+        : (_aiVerdict == 'គួរលក់'
+            ? NexusColors.red
+            : const Color(0xFF00FFA3));
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const RadialGradient(
+          center: Alignment(0, -0.25),
+          radius: 1.05,
+          colors: [
+            Color(0xFF062925),
+            Color(0xFF07131E),
+            Color(0xFF060A15),
+          ],
+        ),
+        border: Border.all(
+          color: const Color(0xFF00FFA3).withValues(alpha: 0.22),
+          width: 1.1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF00FFA3).withValues(alpha: 0.08),
+            blurRadius: 24,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          // Top Premium Crown Pill
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0C2220),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFFFFB020).withValues(alpha: 0.35),
+              ),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.workspace_premium_rounded,
+                  color: Color(0xFFFFB020),
+                  size: 16,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Alex Netz AI • Gold Pro',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Centerpiece Glowing Neon Reactor Orb
+          GestureDetector(
+            onTap: () => _runAiReactorScan(data),
+            child: SizedBox(
+              width: 230,
+              height: 215,
+              child: AnimatedBuilder(
+                animation: _reactorCtrl,
+                builder: (_, __) {
+                  return CustomPaint(
+                    painter: _AiGoldReactorPainter(
+                      progress: _reactorCtrl.value,
+                      scanning: _aiScanning,
+                      accent: verdictColor,
+                    ),
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _aiScanning
+                                  ? 'SCAN'
+                                  : formatNumber(livePrice, decimals: 2),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _aiScanning
+                                  ? 'កំពុងវិភាគ AI...'
+                                  : 'XAU/USD • LIVE',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.78),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // 2-Column Live Key Levels (matching Download / Upload row)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _reactorMetric(
+                icon: Icons.arrow_downward_rounded,
+                iconBg: const Color(0xFF00FFA3),
+                value: formatNumber(lowLevel),
+                unit: 'USD',
+                label: 'តំបន់ទ្រទ្រង់ (Support)',
+              ),
+              Container(
+                width: 1,
+                height: 30,
+                color: Colors.white.withValues(alpha: 0.08),
+              ),
+              _reactorMetric(
+                icon: Icons.arrow_upward_rounded,
+                iconBg: const Color(0xFFFFB020),
+                value: formatNumber(highLevel),
+                unit: 'USD',
+                label: 'តំបន់ទប់ទល់ (Resist)',
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Glowing Orange Start CTA Pill
+          GestureDetector(
+            onTap: () => _runAiReactorScan(data),
+            child: Container(
+              width: 210,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(30),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFFFB020), Color(0xFFFF7A00)],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFFF8C00).withValues(alpha: 0.42),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                _aiScanning ? 'កំពុងវិភាគ AI...' : 'ចាប់ផ្តើមវិភាគ (Start)',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // Bottom 3-Column AI Telemetry Strip
+          Row(
+            children: [
+              Expanded(
+                child: _reactorBottomStat(
+                  val: _aiAtr.toStringAsFixed(2),
+                  unit: 'pts',
+                  label: 'ATR ប្រែប្រួល',
+                  icon: Icons.speed_rounded,
+                  color: Colors.white,
+                ),
+              ),
+              Expanded(
+                child: _reactorBottomStat(
+                  val: _aiVerdict,
+                  unit: '',
+                  label: 'ស្ថានភាព AI',
+                  icon: Icons.auto_awesome_rounded,
+                  color: verdictColor,
+                  isHighlight: true,
+                ),
+              ),
+              Expanded(
+                child: _reactorBottomStat(
+                  val: '$_aiConf',
+                  unit: '%',
+                  label: 'ទំនុកចិត្ត AI',
+                  icon: Icons.bolt_rounded,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reactorMetric({
+    required IconData icon,
+    required Color iconBg,
+    required String value,
+    required String unit,
+    required String label,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: iconBg.withValues(alpha: 0.16),
+            border: Border.all(color: iconBg.withValues(alpha: 0.55)),
+          ),
+          child: Icon(icon, color: iconBg, size: 13),
+        ),
+        const SizedBox(width: 8),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  unit,
+                  style: const TextStyle(
+                    color: NexusColors.textMuted,
+                    fontSize: 9.5,
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              label,
+              style: const TextStyle(
+                color: NexusColors.textMuted,
+                fontSize: 10,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _reactorBottomStat({
+    required String val,
+    required String unit,
+    required String label,
+    required IconData icon,
+    required Color color,
+    bool isHighlight = false,
+  }) {
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              val,
+              style: TextStyle(
+                color: color,
+                fontSize: isHighlight ? 16 : 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (unit.isNotEmpty) ...[
+              const SizedBox(width: 2),
+              Text(
+                unit,
+                style: const TextStyle(
+                  color: NexusColors.textSecondary,
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 3),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: const Color(0xFF00FFA3), size: 11),
+            const SizedBox(width: 3),
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: NexusColors.textMuted,
+                  fontSize: 10,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1441,4 +1840,124 @@ class _HomeScreenState extends State<HomeScreen> {
       }),
     );
   }
+}
+
+class _AiGoldReactorPainter extends CustomPainter {
+  final double progress;
+  final bool scanning;
+  final Color accent;
+
+  _AiGoldReactorPainter({
+    required this.progress,
+    required this.scanning,
+    required this.accent,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2 - 6;
+    final center = Offset(cx, cy);
+    final outerR = size.width * 0.41;
+    final innerR = size.width * 0.27;
+
+    // 1. Atmospheric neon smoke/aura glow
+    final auraPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          accent.withValues(alpha: scanning ? 0.38 : 0.22),
+          accent.withValues(alpha: 0.06),
+          Colors.transparent,
+        ],
+        stops: const [0.42, 0.72, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: outerR * 1.28));
+    canvas.drawCircle(center, outerR * 1.28, auraPaint);
+
+    // 2. Dark core fill
+    canvas.drawCircle(
+      center,
+      outerR,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0xFF0A2420), Color(0xFF050E16)],
+        ).createShader(Rect.fromCircle(center: center, radius: outerR)),
+    );
+
+    // 3. Futuristic pedestal stand legs (bottom left & right, matching Image 1)
+    final legPaint = Paint()
+      ..color = accent.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    final leftLeg = Path()
+      ..moveTo(cx - outerR * 0.78, cy + outerR * 0.62)
+      ..lineTo(cx - outerR * 1.02, cy + outerR * 1.03)
+      ..lineTo(cx - outerR * 0.25, cy + outerR * 1.03);
+    final rightLeg = Path()
+      ..moveTo(cx + outerR * 0.78, cy + outerR * 0.62)
+      ..lineTo(cx + outerR * 1.02, cy + outerR * 1.03)
+      ..lineTo(cx + outerR * 0.25, cy + outerR * 1.03);
+    canvas.drawPath(leftLeg, legPaint);
+    canvas.drawPath(rightLeg, legPaint);
+
+    // Subtle horizontal base line
+    canvas.drawLine(
+      Offset(cx - outerR * 1.15, cy + outerR * 1.06),
+      Offset(cx + outerR * 1.15, cy + outerR * 1.06),
+      Paint()
+        ..color = accent.withValues(alpha: 0.25)
+        ..strokeWidth = 1.0,
+    );
+
+    // 4. Outer neon ring
+    canvas.drawCircle(
+      center,
+      outerR,
+      Paint()
+        ..color = accent.withValues(alpha: 0.75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    // 5. Rotating energy arc
+    final sweepAngle = scanning ? math.pi * 1.1 : math.pi * 0.65;
+    final startAngle = progress * math.pi * 2;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: innerR + 10),
+      startAngle,
+      sweepAngle,
+      false,
+      Paint()
+        ..color = accent.withValues(alpha: scanning ? 0.9 : 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // 6. Inner glowing ring
+    canvas.drawCircle(
+      center,
+      innerR,
+      Paint()
+        ..color = accent.withValues(alpha: 0.45)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.0,
+    );
+    canvas.drawCircle(
+      center,
+      innerR,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AiGoldReactorPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.scanning != scanning ||
+      oldDelegate.accent != accent;
 }
