@@ -1910,21 +1910,51 @@ class _NexusShellState extends State<NexusShell> {
             onTap: () => setState(() => _tabIndex = 0),
             child: Row(
               children: [
-                const NexusRibbonLogo(size: 30),
+                const GoldSignalLogo(size: 36),
                 const SizedBox(width: 10),
-                ShaderMask(
-                  shaderCallback: (bounds) => const LinearGradient(
-                    colors: [Colors.white, Color(0xFFCBD5E1)],
-                  ).createShader(bounds),
-                  child: const Text(
-                    'NEXUS',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 2.6,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ShaderMask(
+                      shaderCallback: (bounds) => const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFFFFF8DC),
+                          Color(0xFFFFD700),
+                          Color(0xFFF59E0B),
+                          Colors.white,
+                        ],
+                      ).createShader(bounds),
+                      child: const Text(
+                        'Alex Netz',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                          letterSpacing: 1.2,
+                          height: 1.05,
+                          shadows: [
+                            Shadow(
+                              color: Color(0x66FFD700),
+                              blurRadius: 10,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                    const Text(
+                      'GOLD SIGNAL • PRO',
+                      style: TextStyle(
+                        color: NexusColors.cyan,
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.8,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -2118,7 +2148,7 @@ class _NexusShellState extends State<NexusShell> {
                     ),
                   ),
                   child: const Center(
-                    child: NexusRibbonLogo(size: 26),
+                    child: GoldSignalLogo(size: 54, showBorder: false),
                   ),
                 ),
               ),

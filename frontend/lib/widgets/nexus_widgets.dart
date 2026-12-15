@@ -200,6 +200,47 @@ class _NexusNavIconPainter extends CustomPainter {
   }
 }
 
+class GoldSignalLogo extends StatelessWidget {
+  final double size;
+  final bool showBorder;
+  const GoldSignalLogo({super.key, this.size = 34, this.showBorder = true});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(showBorder ? 1.6 : 0),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: showBorder
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFFFFF3B0),
+                  Color(0xFFFFD700),
+                  Color(0xFFD97706),
+                ],
+              )
+            : null,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFFFD700).withValues(alpha: 0.35),
+            blurRadius: 12,
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: Image.asset(
+          'assets/images/gold_signal_logo.jpg',
+          fit: BoxFit.cover,
+        ),
+      ),
+    );
+  }
+}
+
 class NexusRibbonLogo extends StatelessWidget {
   final double size;
   const NexusRibbonLogo({super.key, this.size = 30});
