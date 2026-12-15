@@ -1962,6 +1962,7 @@ class _NexusShellState extends State<NexusShell> {
           const Spacer(),
           _headerIconButton(
             icon: Icons.search_rounded,
+            accent: NexusColors.cyan,
             onTap: _showSearchModal,
           ),
           const SizedBox(width: 8),
@@ -1969,62 +1970,115 @@ class _NexusShellState extends State<NexusShell> {
             clipBehavior: Clip.none,
             children: [
               _headerIconButton(
-                icon: Icons.notifications_none_rounded,
+                icon: Icons.notifications_active_outlined,
+                accent: const Color(0xFFFFD700),
                 onTap: _showNotificationsModal,
               ),
               if (_unreadNotifications > 0)
                 Positioned(
-                  right: 6,
-                  top: 6,
+                  right: -2,
+                  top: -2,
                   child: Container(
-                    width: 8,
-                    height: 8,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4.5,
+                      vertical: 1,
+                    ),
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: NexusColors.purple,
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFFFD700), Color(0xFFFF5E3A)],
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: NexusColors.bgDark,
+                        width: 1.4,
+                      ),
                       boxShadow: [
                         BoxShadow(
-                          color: NexusColors.purple.withValues(alpha: 0.8),
-                          blurRadius: 6,
+                          color: const Color(0xFFFFD700).withValues(alpha: 0.65),
+                          blurRadius: 8,
                         ),
                       ],
+                    ),
+                    child: Text(
+                      _unreadNotifications > 9
+                          ? '9+'
+                          : '$_unreadNotifications',
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ),
             ],
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 9),
           GestureDetector(
             onTap: _showProfileModal,
-            child: Container(
-              width: 34,
-              height: 34,
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [NexusColors.cyan, NexusColors.purple, NexusColors.magenta],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: NexusColors.cyan.withValues(alpha: 0.3),
-                    blurRadius: 10,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFFFFD700),
+                        NexusColors.cyan,
+                        NexusColors.purple,
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: NexusColors.cyan.withValues(alpha: 0.35),
+                        blurRadius: 12,
+                      ),
+                      BoxShadow(
+                        color: const Color(0xFFFFD700).withValues(alpha: 0.22),
+                        blurRadius: 10,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: Container(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFF111936),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          Color(0xFF1A254B),
+                          Color(0xFF0A1024),
+                        ],
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.person_rounded,
+                      size: 19,
+                      color: Color(0xFFFFD700),
+                    ),
+                  ),
                 ),
-                child: const Icon(
-                  Icons.person_outline_rounded,
-                  size: 18,
-                  color: NexusColors.cyan,
+                Positioned(
+                  right: -1,
+                  bottom: -1,
+                  child: Container(
+                    width: 11,
+                    height: 11,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: NexusColors.green,
+                      border: Border.all(
+                        color: NexusColors.bgDark,
+                        width: 1.6,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ],
@@ -2035,20 +2089,35 @@ class _NexusShellState extends State<NexusShell> {
   Widget _headerIconButton({
     required IconData icon,
     required VoidCallback onTap,
+    Color accent = NexusColors.cyan,
   }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 34,
-        height: 34,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.05),
-          border: Border.all(
-            color: NexusColors.cardBorder.withValues(alpha: 0.8),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              const Color(0xFF182447).withValues(alpha: 0.92),
+              const Color(0xFF0B1124).withValues(alpha: 0.95),
+            ],
           ),
+          border: Border.all(
+            color: accent.withValues(alpha: 0.35),
+            width: 1.1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: 0.14),
+              blurRadius: 10,
+            ),
+          ],
         ),
-        child: Icon(icon, color: Colors.white70, size: 19),
+        child: Icon(icon, color: Colors.white.withValues(alpha: 0.9), size: 18),
       ),
     );
   }
