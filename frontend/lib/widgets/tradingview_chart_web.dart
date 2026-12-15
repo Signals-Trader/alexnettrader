@@ -72,6 +72,8 @@ class _TradingViewChartWidgetState extends State<TradingViewChartWidget> {
       "allow_symbol_change": false,
       "hide_top_toolbar": false,
       "hide_side_toolbar": true,
+      "hide_legend": true,
+      "hide_volume": true,
       "withdateranges": false,
       "save_image": false,
       "calendar": false,
