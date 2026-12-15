@@ -230,6 +230,12 @@ async def _fetch_yahoo_candles(
                     for pt in candles
                 ]
                 candles[-1].close = round(tvc_quote["close"], 2)
+                candles[-1].high = round(
+                    max(candles[-1].high, candles[-1].close), 2
+                )
+                candles[-1].low = round(
+                    min(candles[-1].low, candles[-1].close), 2
+                )
                 res_tuple = (
                     "Gold Spot (TVC:GOLD)",
                     candles,

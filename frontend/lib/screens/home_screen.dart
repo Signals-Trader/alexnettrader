@@ -35,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool get _lineChartMode => _lineChartModeState ?? false;
   bool get _showSma => _showSmaState ?? true;
-  bool get _showScalper => _showScalperState ?? true;
+  bool get _showScalper => _showScalperState ?? false;
   bool get _showIct => _showIctState ?? true;
   Timer? _autoTimer;
   Timer? _tickTimer;

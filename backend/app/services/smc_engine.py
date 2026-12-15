@@ -645,9 +645,19 @@ def compute_pro_scalper(
     if cur_signal == "HOLD":
         if open_dir in ("BUY", "SELL"):
             cur_signal = open_dir
-        elif rsi7[-1] >= 70 and last_close >= upper_now * 0.997:
+        elif (
+            rsi7[-1] >= 75
+            and last_close >= upper_now * 0.998
+            and ema9[-1] < ema9[-2]
+            and not smc_signal.startswith("BUY")
+        ):
             cur_signal = "SELL"
-        elif rsi7[-1] <= 30 and last_close <= lower_now * 1.003:
+        elif (
+            rsi7[-1] <= 25
+            and last_close <= lower_now * 1.002
+            and ema9[-1] > ema9[-2]
+            and not smc_signal.startswith("SELL")
+        ):
             cur_signal = "BUY"
 
     total = tp_hits + losses

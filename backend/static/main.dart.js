@@ -91074,7 +91074,7 @@ i=A.aQ(a5,A.aF(h,B.o,B.l,B.k,0),B.n,a5,a5,new A.aE(i,a5,f,g,a5,a5,B.y),a5,a5,a5,
 h=a4.at
 h=a4.GF("ICT",h!==!1,B.ae,new A.apE(a4))
 g=a4.as
-g=a4.GF("SCALP",g!==!1,B.q,new A.apF(a4))
+g=a4.GF("SCALP",g===!0,B.q,new A.apF(a4))
 f=a4.Q
 f=a4.GF("MA",f!==!1,B.z,new A.apG(a4))
 e=B.i.U(0.05)
@@ -91099,7 +91099,7 @@ a0=B.bL.U(0.65)
 a1=A.b6(9)
 a2=A.bZ(B.bb.U(0.6),1)
 a3=a4.Eu("\u1781\u17d2\u1796\u179f\u17cb",A.bC(k,k>100?2:4))
-return new A.d7(A.bl(A.b([a6,B.aM,i,B.b0,h,B.aM,new A.yb(m,r,g===!0,f!==!1,e!==!1,d,c!==!1,b,a,a5),B.bf,A.aQ(a5,A.aF(A.b([a3,a4.Eu("\u1791\u17b6\u1794",A.bC(j,j>100?2:4)),a4.Eu("\u1793\u17b6\u1791\u17b8",a4.r)],s),B.o,B.at,B.k,0),B.n,a5,a5,new A.aE(a0,a5,a2,a1,a5,a5,B.y),a5,a5,a5,B.kD,a5,a5,a5)],s),B.C,B.l,B.k),B.bO,a5,a5,16,a5)},
+return new A.d7(A.bl(A.b([a6,B.aM,i,B.b0,h,B.aM,new A.yb(m,r,g===!0,f!==!1,e===!0,d,c!==!1,b,a,a5),B.bf,A.aQ(a5,A.aF(A.b([a3,a4.Eu("\u1791\u17b6\u1794",A.bC(j,j>100?2:4)),a4.Eu("\u1793\u17b6\u1791\u17b8",a4.r)],s),B.o,B.at,B.k,0),B.n,a5,a5,new A.aE(a0,a5,a2,a1,a5,a5,B.y),a5,a5,a5,B.kD,a5,a5,a5)],s),B.C,B.l,B.k),B.bO,a5,a5,16,a5)},
 GF(a,b,c,d){var s=null,r=b?c.U(0.16):B.i.U(0.04),q=A.b6(7),p=A.bZ(b?c.U(0.55):B.bb,1)
 return A.cA(s,A.aQ(s,A.a4(a,s,s,s,A.bO(s,s,b?c:B.bN,s,s,s,s,s,s,s,s,10,s,s,B.D,s,s,!0,s,s,s,s,s,s,s,s),s,s),B.n,s,s,new A.aE(r,s,p,q,s,s,B.y),s,s,s,B.Ig,s,s,s),B.L,!1,s,s,s,s,s,s,s,s,s,s,s,s,s,s,d,s,s,s,s,s,s)},
 Eu(a,b){var s=null
@@ -91254,7 +91254,7 @@ return s.O(new A.apw(s))},
 $S:0}
 A.apw.prototype={
 $0(){var s=this.a,r=s.as
-return s.as=r===!1},
+return s.as=r!==!0},
 $S:0}
 A.apG.prototype={
 $0(){var s=this.a
