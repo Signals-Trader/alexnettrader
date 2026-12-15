@@ -5,6 +5,20 @@ import 'package:http/http.dart' as http;
 import '../models/market_analysis.dart';
 
 class ApiService {
+  static final Map<String, HomeDashboardData> _dashboardCache = {};
+  static final Map<String, SignalsHubData> _signalsCache = {};
+  static final Map<String, Map<String, dynamic>> _analyzeCache = {};
+  static List<Map<String, String>>? _newsCache;
+
+  HomeDashboardData? getCachedDashboard(String symbol, String timeframe) =>
+      _dashboardCache['${symbol.toUpperCase()}:$timeframe'];
+
+  SignalsHubData? getCachedSignalsHub({
+    String timeframe = '5M',
+    String sensitivity = 'Standard',
+  }) =>
+      _signalsCache['$timeframe:$sensitivity'];
+
   static String get baseUrl {
     if (kIsWeb) {
       final host = Uri.base.host;
@@ -23,68 +37,83 @@ class ApiService {
     String symbol = 'XAUUSD',
     String timeframe = '1D',
   }) async {
+    final key = '${symbol.toUpperCase()}:$timeframe';
     try {
       final uri = Uri.parse(
         '$baseUrl/api/dashboard?symbol=${Uri.encodeComponent(symbol)}&timeframe=$timeframe',
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 5));
+      final response =
+          await http.get(uri).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
-        return HomeDashboardData.fromJson(
+        final data = HomeDashboardData.fromJson(
           jsonDecode(response.body) as Map<String, dynamic>,
         );
+        _dashboardCache[key] = data;
+        return data;
       }
     } catch (_) {
-      // Fallback to local mock data if backend is offline
+      // Fallback to cached live data on slow/weak internet
     }
-    return _fallbackHomeDashboard(symbol);
+    return _dashboardCache[key] ??
+        (_dashboardCache.values.isNotEmpty
+            ? _dashboardCache.values.first
+            : _fallbackHomeDashboard(symbol));
   }
 
   Future<List<Map<String, String>>> fetchNews() async {
     try {
       final uri = Uri.parse('$baseUrl/api/news');
-      final response = await http.get(uri).timeout(const Duration(seconds: 5));
+      final response =
+          await http.get(uri).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
         final list = jsonDecode(response.body) as List<dynamic>;
-        return list
+        final parsed = list
             .map((e) => (e as Map<String, dynamic>).map(
                   (k, v) => MapEntry(k, v.toString()),
                 ))
             .toList();
+        _newsCache = parsed;
+        return parsed;
       }
     } catch (_) {
       // Fallback
     }
-    return const [
-      {
-        'title': 'Gold Holds Key Levels Ahead of Macro Catalysts',
-        'meta': 'NEXUS Wire • Live',
-        'sentiment': 'Macro',
-      },
-    ];
+    return _newsCache ??
+        const [
+          {
+            'title': 'Gold Holds Key Levels Ahead of Macro Catalysts',
+            'meta': 'Alex Netz Wire • Live',
+            'sentiment': 'Macro',
+          },
+        ];
   }
 
   Future<Map<String, dynamic>?> fetchFullAnalysis(
     String symbol,
     String timeframe,
   ) async {
+    final key = '${symbol.toUpperCase()}:$timeframe';
     try {
       final uri = Uri.parse(
         '$baseUrl/api/analyze/${Uri.encodeComponent(symbol)}?timeframe=$timeframe',
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 6));
+      final response =
+          await http.get(uri).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        _analyzeCache[key] = decoded;
+        return decoded;
       }
     } catch (_) {
-      // Fallback
+      // Fallback to cached analysis on weak internet
     }
-    return null;
+    return _analyzeCache[key];
   }
 
   Future<Map<String, dynamic>?> fetchLiveTick() async {
     try {
       final uri = Uri.parse('$baseUrl/api/tick');
-      final response = await http.get(uri).timeout(const Duration(seconds: 3));
+      final response = await http.get(uri).timeout(const Duration(seconds: 6));
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body) as Map<String, dynamic>;
         if (decoded['ok'] == true) return decoded;
@@ -99,25 +128,32 @@ class ApiService {
     String timeframe = '5M',
     String sensitivity = 'Standard',
   }) async {
+    final key = '$timeframe:$sensitivity';
     try {
       final uri = Uri.parse(
         '$baseUrl/api/signals?timeframe=$timeframe&sensitivity=$sensitivity',
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 6));
+      final response =
+          await http.get(uri).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
-        return SignalsHubData.fromJson(
+        final data = SignalsHubData.fromJson(
           jsonDecode(response.body) as Map<String, dynamic>,
         );
+        _signalsCache[key] = data;
+        return data;
       }
     } catch (_) {
-      // Fallback to local mock data if backend is offline
+      // Fallback to cached live signals on slow/weak internet
     }
-    return _fallbackSignalsHub(timeframe: timeframe);
+    return _signalsCache[key] ??
+        (_signalsCache.values.isNotEmpty
+            ? _signalsCache.values.first
+            : _fallbackSignalsHub(timeframe: timeframe));
   }
 
   HomeDashboardData _fallbackHomeDashboard(String symbol) {
     final candles = List<CandlePoint>.generate(34, (i) {
-      final base = 2610.0 + math.sin(i * 0.36) * 28 + i * 1.6;
+      final base = 3660.0 + math.sin(i * 0.36) * 20 + i * 1.1;
       final open = base;
       final close = base + math.cos(i * 0.7) * 9 + (i % 3 == 0 ? -4 : 5);
       final high = math.max(open, close) + 6;

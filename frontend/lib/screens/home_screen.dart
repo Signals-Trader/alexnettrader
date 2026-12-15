@@ -43,6 +43,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _countdownState;
   double? _livePriceOverride;
   double? _livePctOverride;
+  bool? _isTickInFlightState;
+  bool? _isDashboardInFlightState;
+
+  bool get _isTickInFlight => _isTickInFlightState ?? false;
+  bool get _isDashboardInFlight => _isDashboardInFlightState ?? false;
 
   String get _countdown => _countdownState ?? _computeCountdown(_timeframe);
 
@@ -77,12 +82,15 @@ class _HomeScreenState extends State<HomeScreen> {
       (_) => _load(silent: true),
     );
     _tickTimer = Timer.periodic(
-      const Duration(seconds: 2),
+      const Duration(seconds: 3),
       (_) => _pollLiveTick(),
     );
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      setState(() => _countdownState = _computeCountdown(_timeframe));
+      final next = _computeCountdown(_timeframe);
+      if (next != _countdownState) {
+        setState(() => _countdownState = next);
+      }
     });
   }
 
@@ -95,16 +103,21 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _pollLiveTick() async {
-    if (_activeSymbol != 'XAUUSD') return;
-    final tick = await _apiService.fetchLiveTick();
-    if (!mounted || tick == null) return;
-    final p = (tick['price'] as num?)?.toDouble();
-    final pct = (tick['change_pct'] as num?)?.toDouble();
-    if (p == null) return;
-    setState(() {
-      _livePriceOverride = p;
-      if (pct != null) _livePctOverride = pct;
-    });
+    if (_activeSymbol != 'XAUUSD' || _isTickInFlight) return;
+    _isTickInFlightState = true;
+    try {
+      final tick = await _apiService.fetchLiveTick();
+      if (!mounted || tick == null) return;
+      final p = (tick['price'] as num?)?.toDouble();
+      final pct = (tick['change_pct'] as num?)?.toDouble();
+      if (p == null) return;
+      setState(() {
+        _livePriceOverride = p;
+        if (pct != null) _livePctOverride = pct;
+      });
+    } finally {
+      _isTickInFlightState = false;
+    }
   }
 
   @override
@@ -117,20 +130,35 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
-    if (!silent) {
+    final cached = _apiService.getCachedDashboard(_activeSymbol, _timeframe);
+    if (cached != null && _data != cached) {
+      setState(() {
+        _data = cached;
+        _loading = false;
+      });
+    } else if (!silent && _data == null) {
       setState(() => _loading = true);
     }
-    final data = await _apiService.fetchHomeDashboard(
-      symbol: _activeSymbol,
-      timeframe: _timeframe,
-    );
-    if (!mounted) return;
-    setState(() {
-      _data = data;
-      _livePriceOverride = null;
-      _livePctOverride = null;
-      _loading = false;
-    });
+
+    if (_isDashboardInFlight) return;
+    _isDashboardInFlightState = true;
+    try {
+      final reqSymbol = _activeSymbol;
+      final reqTf = _timeframe;
+      final data = await _apiService.fetchHomeDashboard(
+        symbol: reqSymbol,
+        timeframe: reqTf,
+      );
+      if (!mounted || reqSymbol != _activeSymbol || reqTf != _timeframe) return;
+      setState(() {
+        _data = data;
+        _livePriceOverride = null;
+        _livePctOverride = null;
+        _loading = false;
+      });
+    } finally {
+      _isDashboardInFlightState = false;
+    }
   }
 
   void _changeTimeframe(String tf) {

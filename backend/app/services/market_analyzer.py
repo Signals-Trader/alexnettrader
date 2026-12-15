@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 import math
-from typing import List, Tuple
+import time
+from typing import Any, Dict, List, Tuple
 import httpx
 
 from app.models import (
@@ -118,8 +119,17 @@ def _generate_fallback_candles(symbol: str, count: int = 40) -> List[CandlePoint
     return candles
 
 
+_TVC_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
+_YAHOO_CACHE: Dict[str, Tuple[float, Tuple[str, List[CandlePoint], str]]] = {}
+
+
 async def _fetch_tvc_gold_quote() -> dict[str, float] | None:
-    """Fetch real-time TVC:GOLD Spot quote from TradingView scanner."""
+    """Fetch real-time TVC:GOLD Spot quote from TradingView scanner (cached 2s)."""
+    now = time.monotonic()
+    cached = _TVC_CACHE.get("data")
+    if cached is not None and (now - float(_TVC_CACHE.get("ts", 0.0))) < 2.0:
+        return dict(cached)
+
     url = "https://scanner.tradingview.com/cfd/scan"
     payload = {
         "symbols": {"tickers": ["TVC:GOLD"]},
@@ -132,22 +142,32 @@ async def _fetch_tvc_gold_quote() -> dict[str, float] | None:
             data = resp.json().get("data", [])
             if data:
                 d = data[0]["d"]
-                return {
+                quote = {
                     "close": float(d[0]),
                     "open": float(d[1]),
                     "high": float(d[2]),
                     "low": float(d[3]),
                     "change_pct": float(d[4]),
                 }
+                _TVC_CACHE["ts"] = now
+                _TVC_CACHE["data"] = quote
+                return dict(quote)
     except Exception:
         pass
-    return None
+    return dict(cached) if cached is not None else None
 
 
 async def _fetch_yahoo_candles(
     symbol: str, timeframe: str = "1D"
 ) -> Tuple[str, List[CandlePoint], str]:
     clean = symbol.strip().upper()
+    tf_key = f"{clean}:{timeframe.upper()}"
+    now = time.monotonic()
+    cached_entry = _YAHOO_CACHE.get(tf_key)
+    if cached_entry is not None and (now - cached_entry[0]) < 15.0:
+        name, c_list, src = cached_entry[1]
+        return name, list(c_list), src
+
     yahoo_sym = YAHOO_TICKER_ALIAS.get(clean, clean)
     rng, interval = TIMEFRAME_MAP.get(timeframe.upper(), ("3mo", "1d"))
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_sym}"
@@ -210,10 +230,20 @@ async def _fetch_yahoo_candles(
                     for pt in candles
                 ]
                 candles[-1].close = round(tvc_quote["close"], 2)
-                return "Gold Spot (TVC:GOLD)", candles, "TradingView (TVC:GOLD Live)"
-            return name, candles, "Yahoo Finance (Live)"
+                res_tuple = (
+                    "Gold Spot (TVC:GOLD)",
+                    candles,
+                    "TradingView (TVC:GOLD Live)",
+                )
+                _YAHOO_CACHE[tf_key] = (now, res_tuple)
+                return res_tuple[0], list(res_tuple[1]), res_tuple[2]
+            res_tuple = (name, candles, "Yahoo Finance (Live)")
+            _YAHOO_CACHE[tf_key] = (now, res_tuple)
+            return res_tuple[0], list(res_tuple[1]), res_tuple[2]
     except Exception:
-        pass
+        if cached_entry is not None:
+            name, c_list, src = cached_entry[1]
+            return name, list(c_list), src
 
     matched = next(
         (s.name for s in POPULAR_SYMBOLS if s.symbol.upper() == clean),
