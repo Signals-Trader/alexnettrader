@@ -451,12 +451,16 @@ class _SignalsScreenState extends State<SignalsScreen> {
     final scalpSig = data.scalper?.signal ?? 'HOLD';
     final hasRiskBlock = data.riskWarning.contains('មិនទាន់ដល់ពេលល្អទេ') ||
         smc.session == 'OFF' ||
-        (smc.signal == 'NONE' && scalpSig == 'HOLD');
+        smc.signal == 'NONE';
 
     final isBuy = !hasRiskBlock &&
-        (smc.signal.startsWith('BUY') || scalpSig == 'BUY');
+        smc.signal.startsWith('BUY') &&
+        smc.zone != 'PREMIUM' &&
+        scalpSig != 'SELL';
     final isSell = !hasRiskBlock &&
-        (smc.signal.startsWith('SELL') || scalpSig == 'SELL');
+        smc.signal.startsWith('SELL') &&
+        smc.zone != 'DISCOUNT' &&
+        scalpSig != 'BUY';
 
     final color = isBuy
         ? NexusColors.green

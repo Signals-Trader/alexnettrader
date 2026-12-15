@@ -15,7 +15,7 @@ class ApiService {
     final key = '${symbol.toUpperCase()}:$timeframe';
     final mem = _dashboardCache[key];
     if (mem != null) return mem;
-    final raw = readLocalCache('nexus_dash_$key');
+    final raw = readLocalCache('nexus_dash_v2_$key');
     if (raw != null && raw.isNotEmpty) {
       try {
         final parsed = HomeDashboardData.fromJson(
@@ -41,7 +41,7 @@ class ApiService {
     final key = '$timeframe:$sensitivity';
     final mem = _signalsCache[key];
     if (mem != null) return mem;
-    final raw = readLocalCache('nexus_sig_$key');
+    final raw = readLocalCache('nexus_sig_v2_$key');
     if (raw != null && raw.isNotEmpty) {
       try {
         final parsed = SignalsHubData.fromJson(
@@ -93,7 +93,7 @@ class ApiService {
           jsonDecode(response.body) as Map<String, dynamic>,
         );
         _dashboardCache[key] = data;
-        writeLocalCache('nexus_dash_$key', response.body);
+        writeLocalCache('nexus_dash_v2_$key', response.body);
         return data;
       }
     } catch (_) {
@@ -185,7 +185,7 @@ class ApiService {
           jsonDecode(response.body) as Map<String, dynamic>,
         );
         _signalsCache[key] = data;
-        writeLocalCache('nexus_sig_$key', response.body);
+        writeLocalCache('nexus_sig_v2_$key', response.body);
         return data;
       }
     } catch (_) {
@@ -210,7 +210,7 @@ class ApiService {
           jsonDecode(response.body) as Map<String, dynamic>,
         );
         _signalsCache[key] = data;
-        writeLocalCache('nexus_sig_$key', response.body);
+        writeLocalCache('nexus_sig_v2_$key', response.body);
         return data;
       }
     } catch (_) {

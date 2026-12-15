@@ -91605,14 +91605,16 @@ l=new A.aW(m,new A.asa(),A.a_(m).i("aW<1>"))
 if(!l.ga7(0))k=l.gP(0).d
 else k=m.length!==0?B.b.gP(m).d:0
 m=p.as
-if(m!==!1)j=B.c.q(a6.at,"\u1798\u17b7\u1793\u1791\u17b6\u1793\u17cb\u178a\u179b\u17cb\u1796\u17c1\u179b\u179b\u17d2\u17a2\u1791\u17c1")||o.y==="OFF"
+if(m!==!1)j=B.c.q(a6.at,"\u1798\u17b7\u1793\u1791\u17b6\u1793\u17cb\u178a\u179b\u17cb\u1796\u17c1\u179b\u179b\u17d2\u17a2\u1791\u17c1")||o.y==="OFF"||o.b==="NONE"
 else j=!1
 if(!j){m=o.b
-if(!B.c.b6(m,"BUY"))i=(n==null?null:n.b)==="BUY"
-else i=!0
+i=!1
+if(B.c.b6(m,"BUY"))if(o.r!=="PREMIUM")i=(n==null?null:n.b)!=="SELL"
 if(i)h="BUY"
-else{if(!B.c.b6(m,"SELL"))m=(n==null?null:n.b)==="SELL"
-else m=!0
+else{i=!1
+if(B.c.b6(m,"SELL"))if(o.r!=="DISCOUNT")m=(n==null?null:n.b)!=="BUY"
+else m=i
+else m=i
 h=m?"SELL":"WAIT"}}else h="WAIT"
 g=p.Pw()
 m=o.c
@@ -92334,13 +92336,10 @@ l=b1.z
 q=l==null
 i=q?a9:l.b
 if(i==null)i="HOLD"
-h=!0
-if(!n)if(k.y!=="OFF"){p=k.b==="NONE"&&i==="HOLD"
-h=p}p=!h
-if(p)g=B.c.b6(k.b,"BUY")||i==="BUY"
-else g=!1
-if(p)f=B.c.b6(k.b,b0)||i==="SELL"
-else f=!1
+h=n||k.y==="OFF"||k.b==="NONE"
+p=!h
+g=p&&B.c.b6(k.b,"BUY")&&k.r!=="PREMIUM"&&i!=="SELL"
+f=p&&B.c.b6(k.b,b0)&&k.r!=="DISCOUNT"&&i!=="BUY"
 if(g)e=B.q
 else e=f?B.X:B.z
 if(g)d="\u1782\u17bd\u179a\u1791\u17b7\u1789 \u2022 BUY XAU/USD"
@@ -92913,13 +92912,13 @@ $S:0}
 A.p8.prototype={
 D1(a,b){var s,r,q,p=a.toUpperCase()+":"+b,o=$.mU.h(0,p)
 if(o!=null)return o
-s=A.aLE("nexus_dash_"+A.l(p))
+s=A.aLE("nexus_dash_v2_"+A.l(p))
 if(s!=null&&s.length!==0)try{r=A.aGh(t.a.a(B.bJ.lr(0,s,null)))
 $.mU.m(0,p,r)
 return r}catch(q){}return null},
 D2(a,b){var s,r,q,p=b+":"+a,o=$.l9.h(0,p)
 if(o!=null)return o
-s=A.aLE("nexus_sig_"+A.l(p))
+s=A.aLE("nexus_sig_v2_"+A.l(p))
 if(s!=null&&s.length!==0)try{r=A.aCn(t.a.a(B.bJ.lr(0,s,null)))
 $.l9.m(0,p,r)
 return r}catch(q){}return null},
@@ -92940,7 +92939,7 @@ if(l.b===200){j=l
 k=A.aGh(t.a.a(B.bJ.lr(0,A.oV(A.oP(j.e)).dW(0,j.w),null)))
 $.mU.m(0,h,k)
 j=l
-A.aDX("nexus_dash_"+A.l(h),A.oV(A.oP(j.e)).dW(0,j.w))
+A.aDX("nexus_dash_v2_"+A.l(h),A.oV(A.oP(j.e)).dW(0,j.w))
 q=k
 s=1
 break}p=2
@@ -93061,7 +93060,7 @@ if(m.b===200){k=m
 l=A.aCn(t.a.a(B.bJ.lr(0,A.oV(A.oP(k.e)).dW(0,k.w),null)))
 $.l9.m(0,h,l)
 k=m
-A.aDX("nexus_sig_"+A.l(h),A.oV(A.oP(k.e)).dW(0,k.w))
+A.aDX("nexus_sig_v2_"+A.l(h),A.oV(A.oP(k.e)).dW(0,k.w))
 q=l
 s=1
 break}p=2
@@ -93093,7 +93092,7 @@ if(l.b===200){j=l
 k=A.aCn(t.a.a(B.bJ.lr(0,A.oV(A.oP(j.e)).dW(0,j.w),null)))
 $.l9.m(0,h,k)
 j=l
-A.aDX("nexus_sig_"+A.l(h),A.oV(A.oP(j.e)).dW(0,j.w))
+A.aDX("nexus_sig_v2_"+A.l(h),A.oV(A.oP(j.e)).dW(0,j.w))
 q=k
 s=1
 break}p=2

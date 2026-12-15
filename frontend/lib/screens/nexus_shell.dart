@@ -136,16 +136,21 @@ class _NexusShellState extends State<NexusShell> {
         ? tf15.first.price
         : (hub.topSignals.isNotEmpty ? hub.topSignals.first.price : 0.0);
 
-    // Match SignalsScreen verdict logic 100%
+    // Strict Confluence: require ICT GOLD SMC PRO v3 signal + Risk Guard pass + no Scalper conflict
     final riskBlocked = _riskGuardEnabled &&
         (hub.riskWarning.contains('មិនទាន់ដល់ពេលល្អទេ') ||
-            smc.session == 'OFF');
+            smc.session == 'OFF' ||
+            smc.signal == 'NONE');
 
     String sigType = 'WAIT';
     if (!riskBlocked) {
-      if (smc.signal.startsWith('BUY') || scalp?.signal == 'BUY') {
+      if (smc.signal.startsWith('BUY') &&
+          smc.zone != 'PREMIUM' &&
+          scalp?.signal != 'SELL') {
         sigType = 'BUY';
-      } else if (smc.signal.startsWith('SELL') || scalp?.signal == 'SELL') {
+      } else if (smc.signal.startsWith('SELL') &&
+          smc.zone != 'DISCOUNT' &&
+          scalp?.signal != 'BUY') {
         sigType = 'SELL';
       }
     }

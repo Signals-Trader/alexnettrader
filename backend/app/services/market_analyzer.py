@@ -665,8 +665,13 @@ async def get_signals_hub(
     if smc.zone == "DISCOUNT" and (smc.signal.startswith("SELL") or scalper.signal == "SELL"):
         risk_notes.append("តម្លៃនៅតំបន់ថោក DISCOUNT (ហានិភ័យងើបវិញ)")
         high_risk = True
-    if smc.signal == "NONE" and scalper.signal == "HOLD":
-        risk_notes.append("មិនទាន់មាន Sweep+BOS ច្បាស់លាស់")
+    if smc.signal == "NONE":
+        risk_notes.append("រង់ចាំ ICT SMC (Sweep+BOS) ច្បាស់លាស់សិន")
+        high_risk = True
+    elif (smc.signal.startswith("BUY") and scalper.signal == "SELL") or (
+        smc.signal.startswith("SELL") and scalper.signal == "BUY"
+    ):
+        risk_notes.append("សញ្ញា SMC និង Scalper ផ្ទុយគ្នា • រង់ចាំសិន")
         high_risk = True
     if smc.atr_14 > 0:
         risk_notes.append(f"ATR: {smc.atr_14:.2f} pts")
