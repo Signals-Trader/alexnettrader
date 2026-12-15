@@ -2,10 +2,17 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+import json
 import math
+import random
+import string
 import time
 from typing import Any, Dict, List, Tuple
 import httpx
+try:
+    import websockets
+except ImportError:  # pragma: no cover
+    websockets = None  # type: ignore
 
 from app.models import (
     AiInsight,
@@ -121,14 +128,106 @@ def _generate_fallback_candles(symbol: str, count: int = 40) -> List[CandlePoint
 
 _TVC_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
 _YAHOO_CACHE: Dict[str, Tuple[float, Tuple[str, List[CandlePoint], str]]] = {}
+_TV_CANDLES_CACHE: Dict[str, Tuple[float, List[CandlePoint]]] = {}
+_TV_CLOCK_OFFSET: int = 0
+
+_TV_RES_MAP = {
+    "1M": "1",
+    "5M": "5",
+    "15M": "15",
+    "1H": "60",
+    "4H": "240",
+    "1D": "1D",
+    "1W": "1W",
+}
+
+
+def _tv_pkt(func: str, args: list[Any]) -> str:
+    body = json.dumps({"m": func, "p": args}, separators=(",", ":"))
+    return f"~m~{len(body)}~m~{body}"
+
+
+async def _fetch_tradingview_candles(
+    timeframe: str = "1D", count: int = 70
+) -> List[CandlePoint] | None:
+    """Fetch exact live TVC:GOLD OHLCV candles from TradingView WebSocket."""
+    global _TV_CLOCK_OFFSET
+    tf_key = timeframe.upper()
+    now = time.monotonic()
+    cached = _TV_CANDLES_CACHE.get(tf_key)
+    if cached is not None and (now - cached[0]) < 8.0:
+        return list(cached[1])
+
+    if websockets is None:
+        return list(cached[1]) if cached is not None else None
+
+    res = _TV_RES_MAP.get(tf_key, "1D")
+    uri = "wss://data.tradingview.com/socket.io/websocket"
+    headers = {"Origin": "https://www.tradingview.com", "User-Agent": "Mozilla/5.0"}
+    kh_tz = timezone(timedelta(hours=7))
+    fmt = "%H:%M" if res in ("1", "5", "15", "60", "240") else "%b %d"
+
+    try:
+        async with websockets.connect(
+            uri, additional_headers=headers, open_timeout=4.0, close_timeout=2.0
+        ) as ws:
+            cs = "cs_" + "".join(random.choices(string.ascii_lowercase, k=12))
+            await ws.send(_tv_pkt("set_auth_token", ["unauthorized_user_token"]))
+            await ws.send(_tv_pkt("chart_create_session", [cs, ""]))
+            sym = json.dumps({"symbol": "TVC:GOLD", "adjustment": "splits"})
+            await ws.send(_tv_pkt("resolve_symbol", [cs, "sds_sym_1", f"={sym}"]))
+            await ws.send(
+                _tv_pkt("create_series", [cs, "sds_1", "s1", "sds_sym_1", res, count, ""])
+            )
+            bars: List[list[float]] = []
+            for _ in range(15):
+                raw = await asyncio.wait_for(ws.recv(), timeout=4.0)
+                if "~h~" in raw:
+                    await ws.send(raw)
+                    continue
+                for part in raw.split("~m~"):
+                    if not part.startswith("{"):
+                        continue
+                    d = json.loads(part)
+                    if "timestamp" in d and isinstance(d["timestamp"], (int, float)):
+                        _TV_CLOCK_OFFSET = int(d["timestamp"]) - int(time.time())
+                    m = d.get("m")
+                    if m in ("timescale_update", "du"):
+                        sds = d.get("p", [None, {}])[1].get("sds_1", {})
+                        s = sds.get("s", [])
+                        if len(s) > 1:
+                            bars = [b["v"] for b in s if len(b.get("v", [])) >= 6]
+                        elif len(s) == 1 and bars and len(s[0].get("v", [])) >= 6:
+                            bars[-1] = s[0]["v"]
+                    if m == "series_completed" and bars:
+                        candles = [
+                            CandlePoint(
+                                timestamp=datetime.fromtimestamp(
+                                    float(v[0]), tz=kh_tz
+                                ).strftime(fmt),
+                                open=round(float(v[1]), 2),
+                                high=round(float(v[2]), 2),
+                                low=round(float(v[3]), 2),
+                                close=round(float(v[4]), 2),
+                                volume=round(float(v[5]), 2),
+                            )
+                            for v in bars
+                        ]
+                        _TV_CANDLES_CACHE[tf_key] = (now, candles)
+                        return list(candles)
+    except Exception:
+        pass
+    return list(cached[1]) if cached is not None else None
 
 
 async def _fetch_tvc_gold_quote() -> dict[str, float] | None:
-    """Fetch real-time TVC:GOLD Spot quote from TradingView scanner (cached 2s)."""
+    """Fetch real-time TVC:GOLD Spot quote from TradingView scanner (cached 1s)."""
     now = time.monotonic()
     cached = _TVC_CACHE.get("data")
     if cached is not None and (now - float(_TVC_CACHE.get("ts", 0.0))) < 1.0:
-        return dict(cached)
+        res_q = dict(cached)
+        res_q["tv_ts"] = float(int(time.time()) + _TV_CLOCK_OFFSET)
+        return res_q
 
     url = "https://scanner.tradingview.com/cfd/scan"
     payload = {
@@ -148,19 +247,39 @@ async def _fetch_tvc_gold_quote() -> dict[str, float] | None:
                     "high": float(d[2]),
                     "low": float(d[3]),
                     "change_pct": float(d[4]),
+                    "tv_ts": float(int(time.time()) + _TV_CLOCK_OFFSET),
                 }
                 _TVC_CACHE["ts"] = now
                 _TVC_CACHE["data"] = quote
                 return dict(quote)
     except Exception:
         pass
-    return dict(cached) if cached is not None else None
+    if cached is not None:
+        res_q = dict(cached)
+        res_q["tv_ts"] = float(int(time.time()) + _TV_CLOCK_OFFSET)
+        return res_q
+    return None
 
 
 async def _fetch_yahoo_candles(
     symbol: str, timeframe: str = "1D"
 ) -> Tuple[str, List[CandlePoint], str]:
     clean = symbol.strip().upper()
+    is_spot_gold = clean in ("XAUUSD", "XAU/USD", "XAU-USD", "TVC:GOLD")
+    if is_spot_gold:
+        tv_candles = await _fetch_tradingview_candles(timeframe=timeframe, count=70)
+        if tv_candles and len(tv_candles) >= 5:
+            tvc_q = await _fetch_tvc_gold_quote()
+            if tvc_q is not None:
+                tv_candles[-1].close = round(tvc_q["close"], 2)
+                tv_candles[-1].high = round(
+                    max(tv_candles[-1].high, tv_candles[-1].close), 2
+                )
+                tv_candles[-1].low = round(
+                    min(tv_candles[-1].low, tv_candles[-1].close), 2
+                )
+            return "Gold Spot (TVC:GOLD)", tv_candles, "TradingView (TVC:GOLD Live)"
+
     tf_key = f"{clean}:{timeframe.upper()}"
     now = time.monotonic()
     cached_entry = _YAHOO_CACHE.get(tf_key)
@@ -174,7 +293,6 @@ async def _fetch_yahoo_candles(
     params = {"range": rng, "interval": interval}
     headers = {"User-Agent": "Mozilla/5.0"}
 
-    is_spot_gold = clean in ("XAUUSD", "XAU/USD", "XAU-USD", "TVC:GOLD")
     tvc_quote = await _fetch_tvc_gold_quote() if is_spot_gold else None
 
     try:

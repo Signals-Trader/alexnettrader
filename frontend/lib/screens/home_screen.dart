@@ -45,9 +45,11 @@ class _HomeScreenState extends State<HomeScreen> {
   double? _livePctOverride;
   bool? _isTickInFlightState;
   bool? _isDashboardInFlightState;
+  int? _tvClockOffsetSecState;
 
   bool get _isTickInFlight => _isTickInFlightState ?? false;
   bool get _isDashboardInFlight => _isDashboardInFlightState ?? false;
+  int get _tvClockOffsetSec => _tvClockOffsetSecState ?? 0;
 
   String get _countdown => _countdownState ?? _computeCountdown(_timeframe);
 
@@ -61,7 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
       '4H' => 14400,
       _ => 86400,
     };
-    final epochSec = now.millisecondsSinceEpoch ~/ 1000;
+    final epochSec = (now.millisecondsSinceEpoch ~/ 1000) + _tvClockOffsetSec;
     final rem = periodSec - (epochSec % periodSec);
     final h = rem ~/ 3600;
     final m = (rem % 3600) ~/ 60;
@@ -112,6 +114,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted || tick == null) return;
       final p = (tick['price'] as num?)?.toDouble();
       final pct = (tick['change_pct'] as num?)?.toDouble();
+      final tvTs = (tick['ts'] as num?)?.toInt();
+      if (tvTs != null) {
+        final localSec = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+        _tvClockOffsetSecState = tvTs - localSec;
+      }
       if (p == null) return;
       setState(() {
         _livePriceOverride = p;

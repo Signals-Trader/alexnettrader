@@ -88,7 +88,7 @@ async def live_tvc_tick() -> dict[str, object]:
         "high": round(quote["high"], 2),
         "low": round(quote["low"], 2),
         "change_pct": round(quote["change_pct"], 2),
-        "ts": now_ts,
+        "ts": int(quote.get("tv_ts", now_ts)),
     }
 
 
