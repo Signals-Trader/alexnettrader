@@ -566,8 +566,6 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           _buildPortfolioCard(data),
           const SizedBox(height: 12),
-          _buildCategoriesRow(data.categories),
-          const SizedBox(height: 12),
           _buildCandlestickCard(data),
           const SizedBox(height: 12),
           GestureDetector(
