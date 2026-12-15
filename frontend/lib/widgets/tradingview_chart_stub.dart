@@ -3,7 +3,12 @@ import '../theme/nexus_theme.dart';
 
 class TradingViewChartWidget extends StatelessWidget {
   final String interval;
-  const TradingViewChartWidget({super.key, this.interval = '5'});
+  final bool showDrawingTools;
+  const TradingViewChartWidget({
+    super.key,
+    this.interval = '5',
+    this.showDrawingTools = false,
+  });
 
   @override
   Widget build(BuildContext context) {

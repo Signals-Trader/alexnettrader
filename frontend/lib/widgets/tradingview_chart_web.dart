@@ -5,7 +5,12 @@ import 'package:flutter/material.dart';
 
 class TradingViewChartWidget extends StatefulWidget {
   final String interval;
-  const TradingViewChartWidget({super.key, this.interval = '5'});
+  final bool showDrawingTools;
+  const TradingViewChartWidget({
+    super.key,
+    this.interval = '5',
+    this.showDrawingTools = false,
+  });
 
   @override
   State<TradingViewChartWidget> createState() => _TradingViewChartWidgetState();
@@ -24,15 +29,18 @@ class _TradingViewChartWidgetState extends State<TradingViewChartWidget> {
   @override
   void didUpdateWidget(covariant TradingViewChartWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.interval != widget.interval) {
+    if (oldWidget.interval != widget.interval ||
+        oldWidget.showDrawingTools != widget.showDrawingTools) {
       _registerView();
     }
   }
 
   void _registerView() {
     _counter += 1;
-    _viewType = 'tv-gold-chart-${widget.interval}-$_counter';
+    _viewType =
+        'tv-gold-chart-${widget.interval}-${widget.showDrawingTools}-$_counter';
     final interval = widget.interval;
+    final hideSide = !widget.showDrawingTools;
     final htmlDoc = '''
 <!DOCTYPE html>
 <html>
@@ -71,7 +79,7 @@ class _TradingViewChartWidgetState extends State<TradingViewChartWidget> {
       "gridColor": "rgba(30, 43, 77, 0.35)",
       "allow_symbol_change": false,
       "hide_top_toolbar": true,
-      "hide_side_toolbar": true,
+      "hide_side_toolbar": $hideSide,
       "hide_legend": true,
       "hide_volume": true,
       "withdateranges": false,

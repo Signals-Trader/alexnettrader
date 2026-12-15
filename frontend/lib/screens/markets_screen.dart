@@ -15,10 +15,12 @@ class MarketsScreen extends StatefulWidget {
 class _MarketsScreenState extends State<MarketsScreen> {
   String? _tfState;
   String? _countdownState;
+  bool? _showToolsState;
   Timer? _timer;
 
   String get _tf => _tfState ?? '5M';
   String get _countdown => _countdownState ?? _calcCountdown(_tf);
+  bool get _showTools => _showToolsState ?? false;
 
   String get _tvInterval => switch (_tf) {
         '1M' => '1',
@@ -143,6 +145,40 @@ class _MarketsScreenState extends State<MarketsScreen> {
                   );
                 }),
                 const SizedBox(width: 6),
+                Tooltip(
+                  message: 'ឧបករណ៍គូសក្រាហ្វ (Drawing Tools)',
+                  child: GestureDetector(
+                    onTap: () => setState(() => _showToolsState = !_showTools),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        gradient: _showTools
+                            ? const LinearGradient(
+                                colors: [NexusColors.cyan, NexusColors.purple],
+                              )
+                            : null,
+                        color: _showTools
+                            ? null
+                            : NexusColors.bgDark.withValues(alpha: 0.75),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: _showTools
+                              ? NexusColors.cyan
+                              : NexusColors.cardBorder,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.settings_outlined,
+                        color: _showTools
+                            ? Colors.white
+                            : NexusColors.textSecondary,
+                        size: 15,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -188,7 +224,10 @@ class _MarketsScreenState extends State<MarketsScreen> {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: NexusColors.cardBorder),
                 ),
-                child: TradingViewChartWidget(interval: _tvInterval),
+                child: TradingViewChartWidget(
+                  interval: _tvInterval,
+                  showDrawingTools: _showTools,
+                ),
               ),
             ),
           ),
