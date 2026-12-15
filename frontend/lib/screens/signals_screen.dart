@@ -30,7 +30,12 @@ class _SignalsScreenState extends State<SignalsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _data = _apiService.instantSignalsHub(
+      timeframe: _timeframe,
+      sensitivity: _sensitivity,
+    );
+    _loading = false;
+    _load(silent: true);
     _autoTimer = Timer.periodic(
       const Duration(seconds: 10),
       (_) => _load(silent: true),
@@ -44,7 +49,16 @@ class _SignalsScreenState extends State<SignalsScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
-    if (!silent) {
+    final cached = _apiService.getCachedSignalsHub(
+      timeframe: _timeframe,
+      sensitivity: _sensitivity,
+    );
+    if (cached != null) {
+      setState(() {
+        _data = cached;
+        _loading = false;
+      });
+    } else if (!silent && _data == null) {
       setState(() => _loading = true);
     }
     final data = await _apiService.fetchSignalsHub(

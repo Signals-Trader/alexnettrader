@@ -34,13 +34,17 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final instant = _apiService.instantSignalsHub(timeframe: '5M');
+    _items = List<WatchlistItem>.from(instant.watchlist);
+    _alertsState = List<SmartAlertItem>.from(instant.smartAlerts);
+    _loading = false;
+    _load(silent: true);
     _autoTimer = Timer.periodic(
       const Duration(seconds: 15),
       (_) => _load(silent: true),
     );
     _tickTimer = Timer.periodic(
-      const Duration(seconds: 2),
+      const Duration(seconds: 3),
       (_) => _pollTick(),
     );
   }
@@ -53,7 +57,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
-    if (!silent) {
+    if (!silent && _items.isEmpty) {
       setState(() => _loading = true);
     }
     final hub = await _apiService.fetchSignalsHub(timeframe: '5M');

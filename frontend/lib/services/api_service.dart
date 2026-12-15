@@ -54,6 +54,15 @@ class ApiService {
     return null;
   }
 
+  SignalsHubData instantSignalsHub({
+    String timeframe = '5M',
+    String sensitivity = 'Standard',
+  }) =>
+      getCachedSignalsHub(timeframe: timeframe, sensitivity: sensitivity) ??
+      (_signalsCache.values.isNotEmpty
+          ? _signalsCache.values.first
+          : _fallbackSignalsHub(timeframe: timeframe));
+
   static String get baseUrl {
     if (kIsWeb) {
       final host = Uri.base.host;

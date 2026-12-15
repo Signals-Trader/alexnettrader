@@ -25,13 +25,15 @@ class _MarketsScreenState extends State<MarketsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _hub = _apiService.instantSignalsHub(timeframe: '5M');
+    _loading = false;
+    _load(silent: true);
     _autoTimer = Timer.periodic(
       const Duration(seconds: 15),
       (_) => _load(silent: true),
     );
     _tickTimer = Timer.periodic(
-      const Duration(seconds: 2),
+      const Duration(seconds: 3),
       (_) => _pollTick(),
     );
   }
@@ -44,7 +46,7 @@ class _MarketsScreenState extends State<MarketsScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
-    if (!silent) setState(() => _loading = true);
+    if (!silent && _hub == null) setState(() => _loading = true);
     final hub = await _apiService.fetchSignalsHub(timeframe: '5M');
     if (!mounted) return;
     setState(() {
