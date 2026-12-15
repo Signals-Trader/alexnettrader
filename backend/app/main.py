@@ -1,8 +1,10 @@
 import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import List
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.models import (
     HomeDashboardResponse,
@@ -98,3 +100,8 @@ async def ws_live_tvc(websocket: WebSocket) -> None:
             await asyncio.sleep(2.0)
     except WebSocketDisconnect:
         pass
+
+
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+if _STATIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(_STATIC_DIR), html=True), name="static")
