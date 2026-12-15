@@ -441,11 +441,6 @@ class _SignalsScreenState extends State<SignalsScreen> {
           ),
           const SizedBox(height: 10),
           _buildSmartAlertsRow(data.smartAlerts),
-          const SizedBox(height: 14),
-          GestureDetector(
-            onTap: () => _showConfidenceBreakdown(data),
-            child: _buildMarketConfidenceCard(data),
-          ),
         ],
       ),
     );

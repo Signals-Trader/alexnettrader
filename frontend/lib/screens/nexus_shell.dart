@@ -1950,12 +1950,6 @@ class _NexusShellState extends State<NexusShell> {
             ),
           ),
           const Spacer(),
-          _headerIconButton(
-            icon: Icons.search_rounded,
-            accent: NexusColors.cyan,
-            onTap: _showSearchModal,
-          ),
-          const SizedBox(width: 8),
           Stack(
             clipBehavior: Clip.none,
             children: [

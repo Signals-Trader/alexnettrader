@@ -307,90 +307,21 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
         children: [
-          Row(
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'បញ្ជីតាមដានមាស',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'តាមដាន XAU/USD តាម Timeframe & Alerts',
-                      style: TextStyle(color: NexusColors.textMuted, fontSize: 12),
-                    ),
-                  ],
+              Text(
+                'បញ្ជីតាមដានមាស',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-              FilledButton.icon(
-                onPressed: _addGoldAlertDialog,
-                style: FilledButton.styleFrom(
-                  backgroundColor: NexusColors.blue,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-                icon: const Icon(Icons.add_alert_rounded, size: 17),
-                label: const Text('Alert'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildSummaryCard(avgScore, gainers, losers),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  onChanged: (v) => setState(() => _queryState = v),
-                  decoration: InputDecoration(
-                    hintText: 'ស្វែងរក 5M, 15M, 1H, 4H...',
-                    prefixIcon: const Icon(Icons.search, size: 19, color: NexusColors.cyan),
-                    filled: true,
-                    fillColor: NexusColors.cardBg,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: NexusColors.cardBorder),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              PopupMenuButton<String>(
-                color: NexusColors.cardBg,
-                onSelected: (v) => setState(() => _sortByState = v),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'Default', child: Text('លំនាំដើម')),
-                  PopupMenuItem(value: 'Score', child: Text('តាមពិន្ទុ AI')),
-                  PopupMenuItem(value: 'Change', child: Text('តាម % 24H')),
-                ],
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: NexusColors.cardBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: NexusColors.cardBorder),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.sort, size: 16, color: NexusColors.cyan),
-                      const SizedBox(width: 5),
-                      Text(
-                        _sortBy == 'Score'
-                            ? 'ពិន្ទុ'
-                            : (_sortBy == 'Change' ? '%' : 'តម្រៀប'),
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
+              SizedBox(height: 2),
+              Text(
+                'តាមដាន XAU/USD តាម Timeframe & Alerts',
+                style: TextStyle(color: NexusColors.textMuted, fontSize: 12),
               ),
             ],
           ),
