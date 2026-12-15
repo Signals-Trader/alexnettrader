@@ -24,7 +24,7 @@ class _SignalsScreenState extends State<SignalsScreen> {
   String? _sensitivityState;
   Timer? _autoTimer;
 
-  String get _timeframe => _timeframeState ?? '5M';
+  String get _timeframe => _timeframeState ?? '15M';
   String get _sensitivity => _sensitivityState ?? 'Standard';
 
   @override

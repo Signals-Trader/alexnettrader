@@ -169,6 +169,31 @@ class ApiService {
     return null;
   }
 
+  Future<SignalsHubData?> fetchLiveSignalsHubOnly({
+    String timeframe = '15M',
+    String sensitivity = 'Standard',
+  }) async {
+    final key = '$timeframe:$sensitivity';
+    try {
+      final uri = Uri.parse(
+        '$baseUrl/api/signals?timeframe=$timeframe&sensitivity=$sensitivity',
+      );
+      final response =
+          await http.get(uri).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200) {
+        final data = SignalsHubData.fromJson(
+          jsonDecode(response.body) as Map<String, dynamic>,
+        );
+        _signalsCache[key] = data;
+        writeLocalCache('nexus_sig_$key', response.body);
+        return data;
+      }
+    } catch (_) {
+      // Never emit fake fallback signals into live alerts
+    }
+    return null;
+  }
+
   Future<SignalsHubData> fetchSignalsHub({
     String timeframe = '5M',
     String sensitivity = 'Standard',
@@ -364,28 +389,29 @@ class ApiService {
           accent: 'purple',
         ),
       ],
-      overallConfidence: 89,
-      confidenceLabel: 'Strong Gold Bullish',
+      overallConfidence: 0,
+      confidenceLabel: 'Connecting to Live Engine...',
+      riskWarning: 'មិនទាន់ដល់ពេលល្អទេ • កំពុងរង់ចាំទិន្នន័យផ្ទាល់ពី Server',
       smc: SmcAnalysis(
         timeframe: timeframe,
-        signal: 'BUY',
-        grade: 'B+',
-        score: 76,
-        htfBias: 'BULL',
-        structure: 'BULL',
-        zone: 'DISCOUNT',
-        bullScore: 76,
-        bearScore: 34,
-        session: 'NY KZ',
-        sweep: 'SSL recent',
-        obTouch: 'YES',
-        fvgTouch: 'YES',
-        pdh: 2682.40,
-        pdl: 2638.10,
-        atr14: 4.8,
-        wins: 11,
-        losses: 6,
-        winRate: 64.7,
+        signal: 'NONE',
+        grade: 'C',
+        score: 0,
+        htfBias: 'NEUT',
+        structure: '----',
+        zone: 'EQUIL',
+        bullScore: 0,
+        bearScore: 0,
+        session: 'OFF',
+        sweep: '-',
+        obTouch: 'NO',
+        fvgTouch: 'NO',
+        pdh: 3770.50,
+        pdl: 3675.80,
+        atr14: 0.0,
+        wins: 0,
+        losses: 0,
+        winRate: 0.0,
       ),
     );
   }

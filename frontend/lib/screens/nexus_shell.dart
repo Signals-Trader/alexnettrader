@@ -70,19 +70,11 @@ class _NexusShellState extends State<NexusShell> {
 
   List<Map<String, String>> get _liveAlerts => _liveAlertsState ??= [
         {
-          'type': 'BUY',
-          'title': 'XAU/USD • ICT SMC Analysis',
-          'body': 'Monitoring TVC:GOLD 5M/15M for entry, SL & TP levels',
-          'risk': 'Check Session & ATR volatility before entry',
-          'time': 'Live',
-          'symbol': 'XAUUSD',
-        },
-        {
-          'type': 'RISK',
-          'title': 'XAU/USD • Risk Guard Active',
-          'body': 'Always set Stop Loss (1.0x ATR) & respect Killzones',
-          'risk': 'Max recommended risk: 1% - 2% per trade',
-          'time': 'Active',
+          'type': 'WAIT',
+          'title': 'កំពុងវិភាគ XAU/USD 15M ផ្ទាល់...',
+          'body': 'ប្រព័ន្ធកំពុងភ្ជាប់ទៅ TradingView (TVC:GOLD) និង ICT SMC PRO',
+          'risk': 'មិនទាន់ដល់ពេលល្អទេ • រង់ចាំទិន្នន័យផ្ទាល់',
+          'time': 'Connecting',
           'symbol': 'XAUUSD',
         },
       ];
@@ -124,8 +116,19 @@ class _NexusShellState extends State<NexusShell> {
     bool isScheduled15m = false,
     bool forceNotify = false,
   }) async {
-    final hub = await _apiService.fetchSignalsHub(timeframe: '15M');
+    final hub = await _apiService.fetchLiveSignalsHubOnly(timeframe: '15M');
     if (!mounted) return;
+    if (hub == null) {
+      // Retry once after 6s if backend was waking up; never show fake $2,682 signal
+      if (isScheduled15m && _lastAlertSignature == null) {
+        Future.delayed(const Duration(seconds: 6), () {
+          if (mounted && _lastAlertSignature == null) {
+            _pollGoldAlerts(isScheduled15m: true);
+          }
+        });
+      }
+      return;
+    }
     final smc = hub.smc;
     final scalp = hub.scalper;
     final tf15 = hub.topSignals.where((s) => s.direction.startsWith('15M'));
@@ -133,31 +136,16 @@ class _NexusShellState extends State<NexusShell> {
         ? tf15.first.price
         : (hub.topSignals.isNotEmpty ? hub.topSignals.first.price : 0.0);
 
-    // Multi-timeframe consensus (5M + 15M + 1H + HTF 1H/4H)
-    final buyVotes = hub.topSignals.where((s) => s.action == 'BUY').length +
-        (smc.signal.startsWith('BUY') ? 1 : 0) +
-        (scalp?.signal == 'BUY' ? 1 : 0);
-    final sellVotes = hub.topSignals.where((s) => s.action == 'SELL').length +
-        (smc.signal.startsWith('SELL') ? 1 : 0) +
-        (scalp?.signal == 'SELL' ? 1 : 0);
-
-    final htfBull = smc.htfBias.toUpperCase().contains('BULL');
-    final htfBear = smc.htfBias.toUpperCase().contains('BEAR');
-
+    // Match SignalsScreen verdict logic 100%
     final riskBlocked = _riskGuardEnabled &&
         (hub.riskWarning.contains('មិនទាន់ដល់ពេលល្អទេ') ||
             smc.session == 'OFF');
 
     String sigType = 'WAIT';
     if (!riskBlocked) {
-      if ((smc.signal.startsWith('BUY') || (buyVotes >= 3 && htfBull)) &&
-          buyVotes > sellVotes &&
-          smc.zone != 'PREMIUM') {
+      if (smc.signal.startsWith('BUY') || scalp?.signal == 'BUY') {
         sigType = 'BUY';
-      } else if ((smc.signal.startsWith('SELL') ||
-              (sellVotes >= 3 && htfBear)) &&
-          sellVotes > buyVotes &&
-          smc.zone != 'DISCOUNT') {
+      } else if (smc.signal.startsWith('SELL') || scalp?.signal == 'SELL') {
         sigType = 'SELL';
       }
     }
@@ -169,10 +157,10 @@ class _NexusShellState extends State<NexusShell> {
         : 'PDH \$${formatNumber(smc.pdh)} • PDL \$${formatNumber(smc.pdl)}';
 
     final consensusTxt = sigType == 'BUY'
-        ? 'ស្របគ្នា $buyVotes/5 • HTF ${smc.htfBias}'
+        ? 'SMC ${smc.grade} (${smc.score}/100) • Scalper ${scalp?.signal ?? "NONE"} • HTF ${smc.htfBias}'
         : (sigType == 'SELL'
-            ? 'ស្របគ្នា $sellVotes/5 • HTF ${smc.htfBias}'
-            : '5M/15M/1H: $buyVotesទិញ / $sellVotesលក់ • ${smc.zone}');
+            ? 'SMC ${smc.grade} (${smc.score}/100) • Scalper ${scalp?.signal ?? "NONE"} • HTF ${smc.htfBias}'
+            : 'SMC ${smc.signal} (${smc.score}/100) • Scalper ${scalp?.signal ?? "HOLD"} • ${smc.zone}');
 
     final title = sigType == 'BUY'
         ? 'គួរទិញ (BUY 15M) XAU/USD @ \$${formatNumber(price)}'
@@ -180,9 +168,7 @@ class _NexusShellState extends State<NexusShell> {
             ? 'គួរលក់ (SELL 15M) XAU/USD @ \$${formatNumber(price)}'
             : 'មិនទាន់ដល់ពេលល្អទេ • រង់ចាំ 15M បន្ទាប់');
 
-    final body = sigType == 'WAIT'
-        ? 'តម្លៃ \$${formatNumber(price)} • $consensusTxt • $slTxt'
-        : 'SMC ${smc.grade} (${smc.score}/100) • $consensusTxt • $slTxt';
+    final body = 'តម្លៃ \$${formatNumber(price)} • $consensusTxt • $slTxt';
 
     final riskTxt = hub.riskWarning.isNotEmpty
         ? hub.riskWarning
@@ -202,7 +188,9 @@ class _NexusShellState extends State<NexusShell> {
         forceNotify || (_lastAlertSignature != sigKey && isScheduled15m);
 
     setState(() {
-      final list = List<Map<String, String>>.from(_liveAlerts);
+      final list = List<Map<String, String>>.from(_liveAlerts)
+          .where((e) => e['time'] != 'Connecting')
+          .toList();
       if (isNewSlotOrForced) {
         if (list.isNotEmpty && list.first['slot'] == slot && !forceNotify) {
           list[0] = newAlert;
