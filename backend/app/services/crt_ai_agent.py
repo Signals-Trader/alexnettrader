@@ -14,6 +14,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from app.services.pattern_library import CATALOG, analyze as analyze_patterns
+from app.services.risk_manager import RiskConfig, evaluate_trade
+
 
 def _calc_atr(candles: list[dict[str, Any]], period: int = 14) -> float:
     if len(candles) < 2:
@@ -27,6 +30,75 @@ def _calc_atr(candles: list[dict[str, Any]], period: int = 14) -> float:
         tr = max(h - l, abs(h - pc), abs(l - pc))
         trs.append(tr)
     return sum(trs) / len(trs) if trs else 2.0
+
+
+def _calc_ema(values: list[float], period: int) -> float:
+    """EMA seeded with SMA when enough data exists (safe on short series)."""
+    if not values:
+        return 0.0
+    p = max(1, min(period, len(values)))
+    k = 2.0 / (p + 1.0)
+    if len(values) >= period:
+        ema = sum(values[:period]) / period
+        rest = values[period:]
+    else:
+        ema = values[0]
+        rest = values[1:]
+    for v in rest:
+        ema = v * k + ema * (1.0 - k)
+    return round(ema, 4)
+
+
+def _calc_rsi(candles: list[dict[str, Any]], period: int = 14) -> float:
+    """RSI that divides by the number of deltas actually available."""
+    closes = [float(c["close"]) for c in candles]
+    if len(closes) < 2:
+        return 50.0
+    deltas = [closes[i] - closes[i - 1] for i in range(1, len(closes))]
+    used = deltas[-period:] if len(deltas) > period else deltas
+    avg_gain = sum(max(0.0, d) for d in used) / len(used)
+    avg_loss = sum(max(0.0, -d) for d in used) / len(used)
+    if avg_loss == 0.0:
+        return 100.0 if avg_gain > 0.0 else 50.0
+    rs = avg_gain / avg_loss
+    return round(100.0 - (100.0 / (1.0 + rs)), 2)
+
+
+def _trend_label(ema_fast: float, ema_slow: float, price: float) -> tuple[str, str]:
+    """Return (trend label, directional bias) from EMA 9/21 + price."""
+    if ema_fast > ema_slow and price > ema_fast:
+        return "BULLISH", "BULL"
+    if ema_fast < ema_slow and price < ema_fast:
+        return "BEARISH", "BEAR"
+    return "SIDEWAYS", "NONE"
+
+
+def _detect_three_soldiers_crows(
+    candles: list[dict[str, Any]],
+) -> tuple[str, str, str]:
+    """Three White Soldiers / Three Black Crows momentum patterns."""
+    if len(candles) < 3:
+        return "None", "NONE", ""
+    trio = candles[-3:]
+    bull = [float(x["close"]) > float(x["open"]) for x in trio]
+    bear = [float(x["close"]) < float(x["open"]) for x in trio]
+    closes = [float(x["close"]) for x in trio]
+    body = [abs(float(x["close"]) - float(x["open"])) for x in trio]
+    up_wick = [float(x["high"]) - max(float(x["open"]), float(x["close"])) for x in trio]
+    low_wick = [min(float(x["open"]), float(x["close"])) - float(x["low"]) for x in trio]
+    if all(bull) and closes[0] < closes[1] < closes[2] and all(b >= u for b, u in zip(body, up_wick)):
+        return (
+            "Three White Soldiers",
+            "BULL",
+            "មាន Three White Soldiers (ទៀនបៃតង៣បិទខ្ពស់ជាប់ៗគ្នា — កម្លាំងទិញខ្លាំង)",
+        )
+    if all(bear) and closes[0] > closes[1] > closes[2] and all(b >= l for b, l in zip(body, low_wick)):
+        return (
+            "Three Black Crows",
+            "BEAR",
+            "មាន Three Black Crows (ទៀនក្រហម៣បិទទាបជាប់ៗគ្នា — កម្លាំងលក់ខ្លាំង)",
+        )
+    return "None", "NONE", ""
 
 
 def _detect_session(utc_hour: int) -> tuple[str, bool, str]:
@@ -331,6 +403,11 @@ def _detect_candlestick_patterns(
             "មាន Spinning Top — ទីផ្សារសង្ស័យ/ឈប់សម្រាក (Indecision)",
         )
 
+    # 12. Three White Soldiers / Three Black Crows (momentum continuation)
+    t_name, t_bias, t_detail = _detect_three_soldiers_crows(candles)
+    if t_name != "None":
+        return t_name, t_bias, t_detail
+
     return "None", "NONE", "មិនទាន់មាន Candlestick Reversal Pattern ច្បាស់លាស់ទេ"
 
 
@@ -558,19 +635,27 @@ def run_crt_ai_agent(
     balance: float = 1000.0,
     risk_pct: float = 1.0,
     live_price: float | None = None,
+    data_source: str = "TradingView (TVC:GOLD Live)",
 ) -> dict[str, Any]:
     """
     Pure if / else AI Agent evaluating XAUUSD CRT Strategy + Risk & Reward.
     """
     tf = timeframe.upper()
     if len(candles) < 4:
+        req_risk = float(risk_pct)
+        eff_risk = min(req_risk, 2.0)
         return {
-            "agent_name": "Alex Netz AI Agent (CRT + R:R)",
+            "agent_name": "Alex Netz AI Agent (CRT + BOS + OB/FVG + Candlestick + R:R)",
             "timeframe": tf,
-            "price": live_price or 0.0,
+            "price": round(float(live_price or 0.0), 2),
             "action": "WAIT",
             "action_kh": "រង់ចាំ (ទិន្នន័យមិនទាន់គ្រប់)",
             "crt_phase": "Accumulation",
+            "crt_model": "N/A",
+            "structure_tag": "NEUTRAL",
+            "candlestick_pattern": "None",
+            "fvg_detected": False,
+            "ob_hit": False,
             "crt_high": 0.0,
             "crt_low": 0.0,
             "crt_mid": 0.0,
@@ -578,14 +663,47 @@ def run_crt_ai_agent(
             "sl": 0.0,
             "tp1": 0.0,
             "tp2": 0.0,
+            "tp3": 0.0,
             "rr_tp1": 0.0,
             "rr_tp2": 0.0,
-            "risk_pct": risk_pct,
-            "risk_amount": round(balance * risk_pct / 100.0, 2),
+            "risk_pct": round(req_risk, 2),
+            "effective_risk_pct": round(eff_risk, 2),
+            "risk_capped": req_risk > 2.0,
+            "risk_amount": round(balance * eff_risk / 100.0, 2),
+            "risk_dist": 0.0,
             "lot_size": 0.01,
+            "atr": 0.0,
+            "ema_fast": 0.0,
+            "ema_slow": 0.0,
+            "rsi_14": 50.0,
+            "trend": "SIDEWAYS",
+            "signal_grade": "NONE",
+            "confluence_count": 0,
+            "confluence_score": 0,
+            "confluences": [],
+            "rules_passed": 0,
+            "rules_warned": 0,
+            "rules_failed": 0,
+            "risk_reward_ok": False,
+            "order_type": "WAIT",
             "confidence": 20,
             "session_name": "Unknown",
             "summary_kh": "មិនទាន់មានទិន្នន័យទៀនគ្រប់គ្រាន់ដើម្បីវិភាគ CRT នៅឡើយទេ។",
+            "recommendation_kh": "រង់ចាំទិន្នន័យទៀនឱ្យគ្រប់ (យ៉ាងតិច ៤ ទៀន) មុនចូលទីផ្សារ។",
+            "analyzed_at": datetime.now(timezone.utc).isoformat(),
+            "analysis_version": "2.0",
+            "catalog_size": len(CATALOG),
+            "catalog_families": {},
+            "patterns": [],
+            "pattern_count": 0,
+            "pattern_bias": "NEUTRAL",
+            "chart_patterns": [],
+            "smc": {},
+            "risk_plan": {},
+            "risk_allowed": False,
+            "risk_reasons": [],
+            "data_source": data_source,
+            "live_data": False,
             "rules": [],
         }
 
@@ -624,6 +742,16 @@ def run_crt_ai_agent(
     current_price = round(float(live_price if live_price is not None else c3["close"]), 2)
     atr = _calc_atr(candles, 14)
     sl_buffer = max(0.8, round(atr * 0.25, 2))
+
+    # Run the complete formula library on real OHLCV candles
+    pattern_report = analyze_patterns(candles, atr)
+    pattern_bias = pattern_report["bias"]
+
+    closes_all = [float(x["close"]) for x in candles]
+    ema_fast = _calc_ema(closes_all, 9)
+    ema_slow = _calc_ema(closes_all, 21)
+    rsi_14 = _calc_rsi(candles, 14)
+    trend, trend_bias = _trend_label(ema_fast, ema_slow, current_price)
 
     now_utc = datetime.now(timezone.utc)
     session_name, session_ok, session_detail = _detect_session(now_utc.hour)
@@ -956,7 +1084,40 @@ def run_crt_ai_agent(
             "detail_kh": ms["detail_kh"],
         })
 
-    # RULE 8: Order Block (OB) & FVG Mitigation (Lesson 4)
+    # RULE 8: Momentum Confirmation (EMA 9/21 + RSI 14)
+    momentum_ok = trend_bias == action
+    rsi_extreme = (action == "BUY" and rsi_14 < 35) or (action == "SELL" and rsi_14 > 65)
+    if action in ("BUY", "SELL") and momentum_ok:
+        confidence += 6
+        rules.append({
+            "id": "momentum",
+            "title_kh": "៨. Momentum (EMA 9/21 + RSI 14)",
+            "status": "PASS",
+            "detail_kh": (
+                f"Trend {trend} — EMA9 ({ema_fast:.2f}) {'>' if ema_fast > ema_slow else '<'} EMA21 ({ema_slow:.2f}), "
+                f"RSI14 = {rsi_14:.1f} — ស្របទិសដៅ {action}"
+            ),
+        })
+    elif action in ("BUY", "SELL"):
+        confidence -= 4
+        rules.append({
+            "id": "momentum",
+            "title_kh": "៨. Momentum (EMA 9/21 + RSI 14)",
+            "status": "WARN",
+            "detail_kh": (
+                f"Trend {trend} — EMA9 ({ema_fast:.2f}), EMA21 ({ema_slow:.2f}), RSI14 = {rsi_14:.1f} "
+                f"— ផ្ទុយទិសដៅ {action} គួរប្រុងប្រយ័ត្ន"
+            ),
+        })
+    else:
+        rules.append({
+            "id": "momentum",
+            "title_kh": "៨. Momentum (EMA 9/21 + RSI 14)",
+            "status": "WARN",
+            "detail_kh": f"Trend {trend} — EMA9 ({ema_fast:.2f}), EMA21 ({ema_slow:.2f}), RSI14 = {rsi_14:.1f} — រង់ចាំសញ្ញា",
+        })
+
+    # RULE 9: Order Block (OB) & FVG Mitigation (Lesson 4)
     ob = _detect_order_block(candles, current_price, atr)
     fvg_buy, fvg_b_bot, fvg_b_top = _detect_fvg(candles, "BUY")
     fvg_sell, fvg_s_bot, fvg_s_top = _detect_fvg(candles, "SELL")
@@ -975,7 +1136,7 @@ def run_crt_ai_agent(
         tp2 = round(entry + risk_d * 2.2 if action == "BUY" else entry - risk_d * 2.2, 2)
         rules.append({
             "id": "ob_fvg",
-            "title_kh": "៨. Order Block (OB) & FVG Zone",
+            "title_kh": "៩. Order Block (OB) & FVG Zone",
             "status": "PASS",
             "detail_kh": ob["detail_kh"],
         })
@@ -993,7 +1154,7 @@ def run_crt_ai_agent(
         fvg_ce = round(((fvg_b_bot + fvg_b_top) / 2.0) if action == "BUY" else ((fvg_s_bot + fvg_s_top) / 2.0), 2)
         rules.append({
             "id": "ob_fvg",
-            "title_kh": "៨. Order Block (OB) & FVG + CE (50%)",
+            "title_kh": "៩. Order Block (OB) & FVG + CE (50%)",
             "status": "PASS",
             "detail_kh": f"តម្លៃចូលមកបំពេញ Fair Value Gap ({fvg_rng} | CE 50%: {fvg_ce:.2f}) — ចំណុច {action} តាម FVG!",
         })
@@ -1001,24 +1162,29 @@ def run_crt_ai_agent(
         confidence += 7
         rules.append({
             "id": "ob_fvg",
-            "title_kh": "៨. Order Block (OB) & FVG Zone",
+            "title_kh": "៩. Order Block (OB) & FVG Zone",
             "status": "PASS",
             "detail_kh": ob["detail_kh"],
         })
     else:
         rules.append({
             "id": "ob_fvg",
-            "title_kh": "៨. Order Block (OB) & FVG Zone",
+            "title_kh": "៩. Order Block (OB) & FVG Zone",
             "status": "PASS" if has_fvg else "WARN",
             "detail_kh": (
                 f"មាន FVG ({fvg_bot:.2f}-{fvg_top:.2f}) រួចរាល់" if has_fvg else ob["detail_kh"]
             ),
         })
 
-    # RULE 9: Risk & Reward (R:R) + Position Sizing Gate
-    risk_amount = round(balance * (risk_pct / 100.0), 2)
+    # RULE 10: Risk & Reward (R:R) + Position Sizing Gate
+    # SAFETY: never size a position from an unsafe risk percentage.
+    req_risk = float(risk_pct)
+    effective_risk_pct = min(req_risk, 2.0)
+    risk_capped = req_risk > 2.0
+    risk_amount = round(balance * (effective_risk_pct / 100.0), 2)
     rr_tp1 = 0.0
     rr_tp2 = 0.0
+    risk_dist = 0.0
     tp3 = 0.0
     lot_size = 0.01
 
@@ -1050,7 +1216,7 @@ def run_crt_ai_agent(
             confidence = min(confidence, 40)
             rules.append({
                 "id": "risk_reward",
-                "title_kh": "៨. ច្បាប់ Risk & Reward (R:R >= 1:1.5)",
+                "title_kh": "១០. ច្បាប់ Risk & Reward (R:R >= 1:1.5)",
                 "status": "FAIL",
                 "detail_kh": f"R:R ដល់ TP2 មានត្រឹម 1:{rr_tp2:.2f} (< 1:1.5) — មិនសមនឹងហានិភ័យ កុំចូល!",
             })
@@ -1058,43 +1224,149 @@ def run_crt_ai_agent(
             confidence += 10
             rules.append({
                 "id": "risk_reward",
-                "title_kh": "៨. ច្បាប់ Risk & Reward (R:R >= 1:2)",
+                "title_kh": "១០. ច្បាប់ Risk & Reward (R:R >= 1:2)",
                 "status": "PASS",
-                "detail_kh": f"R:R ល្អឥតខ្ចោះ 1:{rr_tp2:.2f} | ហានិភ័យ {risk_pct:.1f}% (${risk_amount:.2f}) -> {lot_size:.2f} Lot",
+                "detail_kh": f"R:R ល្អឥតខ្ចោះ 1:{rr_tp2:.2f} | ហានិភ័យ {effective_risk_pct:.1f}% (${risk_amount:.2f}) -> {lot_size:.2f} Lot",
             })
         else:
             rules.append({
                 "id": "risk_reward",
-                "title_kh": "៨. ច្បាប់ Risk & Reward (R:R >= 1:1.5)",
+                "title_kh": "១០. ច្បាប់ Risk & Reward (R:R >= 1:1.5)",
                 "status": "WARN",
-                "detail_kh": f"R:R មធ្យម 1:{rr_tp2:.2f} | ហានិភ័យ {risk_pct:.1f}% (${risk_amount:.2f}) -> {lot_size:.2f} Lot",
+                "detail_kh": f"R:R មធ្យម 1:{rr_tp2:.2f} | ហានិភ័យ {effective_risk_pct:.1f}% (${risk_amount:.2f}) -> {lot_size:.2f} Lot",
             })
     else:
         rules.append({
             "id": "risk_reward",
-            "title_kh": "៨. ច្បាប់ Risk & Reward & Lot Size",
+            "title_kh": "១០. ច្បាប់ Risk & Reward & Lot Size",
             "status": "WARN",
-            "detail_kh": f"ហានិភ័យកំណត់ {risk_pct:.1f}% (${risk_amount:.2f}) — រង់ចាំសញ្ញាចូលដើម្បីគណនា Lot",
+            "detail_kh": f"ហានិភ័យកំណត់ {effective_risk_pct:.1f}% (${risk_amount:.2f}) — រង់ចាំសញ្ញាចូលដើម្បីគណនា Lot",
         })
 
-    # RULE 9: Session Filter + EST CRT Windows
+    # RULE 11: Session Filter + EST CRT Windows
     rules.append({
         "id": "session",
-        "title_kh": f"៩. ម៉ោងជួញដូរ ({session_name})",
+        "title_kh": f"១១. ម៉ោងជួញដូរ ({session_name})",
         "status": "PASS" if session_ok else "WARN",
         "detail_kh": session_detail,
     })
 
-    # Final risk_pct cap check
-    if risk_pct > 2.0:
+    # Final risk_pct cap check — enforced above via effective_risk_pct
+    if risk_capped:
         rules.append({
             "id": "risk_cap",
-            "title_kh": "១០. ការការពារគណនី (Max Risk <= 2%)",
-            "status": "FAIL",
-            "detail_kh": f"ហានិភ័យ {risk_pct:.1f}% លើសពី 2% — គួរបន្ថយមក 1% ដើម្បីការពារដើមទុន!",
+            "title_kh": "១២. ការការពារគណនី (Auto-Cap Max Risk 2%)",
+            "status": "WARN",
+            "detail_kh": (
+                f"ហានិភ័យសុំ {req_risk:.1f}% លើសពី 2% — បានកាត់ដោយស្វ័យប្រវត្តិមក {effective_risk_pct:.1f}% "
+                f"(${risk_amount:.2f}) មុនគណនា Lot ដើម្បីការពារដើមទុន។ គួរកែតម្រូវដោយដៃមក 1%។"
+            ),
         })
 
-    confidence = max(10, min(98, confidence))
+    # ---- Real risk & money management gate ----
+    risk_cfg = RiskConfig(risk_pct=req_risk)
+    if action in ("BUY", "SELL") and sl > 0:
+        risk_plan = evaluate_trade(
+            entry=entry, sl=sl, tp1=tp1, tp2=tp2,
+            balance=balance, equity=balance, direction=action, cfg=risk_cfg,
+        )
+        # Adopt the mathematically correct lot size from the risk engine
+        lot_size = risk_plan["lot_size"]
+        rr_tp1 = risk_plan["rr_tp1"]
+        rr_tp2 = risk_plan["rr_tp2"]
+    else:
+        risk_plan = {}
+    risk_allowed = bool(risk_plan.get("allowed", False))
+    risk_reasons = list(risk_plan.get("reasons", []))
+
+    # ---- Confluence & decision engine (v2) ----
+    rule_pass = sum(1 for r in rules if r["status"] == "PASS")
+    rule_warn = sum(1 for r in rules if r["status"] == "WARN")
+    rule_fail = sum(1 for r in rules if r["status"] == "FAIL")
+
+    wick_ok = (
+        (action == "SELL" and upper_wick / c2_range >= 0.25)
+        or (action == "BUY" and lower_wick / c2_range >= 0.25)
+    )
+    confluences: list[str] = []
+    if action in ("BUY", "SELL"):
+        if momentum_ok:
+            confluences.append("EMA 9/21 Trend")
+        if pattern_bias == action:
+            confluences.append("Candlestick Pattern")
+        if ms["bias"] == action:
+            confluences.append("Market Structure / BOS")
+        if ob["hit"] and ob["action"] == action:
+            confluences.append("Order Block")
+        if has_fvg:
+            confluences.append("Fair Value Gap")
+        if wick_ok:
+            confluences.append("Wick Rejection")
+        if session_ok:
+            confluences.append("Kill-Zone Session")
+        if rsi_extreme:
+            confluences.append("RSI Extreme")
+        if rr_tp2 >= 2.0:
+            confluences.append("R:R >= 1:2")
+        if pattern_report["detected_count"] > 0:
+            confluences.append("Pattern Library")
+        if pattern_report["smc"]["detected"]:
+            confluences.append("SMC Structure")
+        if (action == "BUY" and pattern_bias == "BULL") or (action == "SELL" and pattern_bias == "BEAR"):
+            confluences.append("Pattern Bias")
+
+    confluence_count = len(confluences)
+    confluence_score = min(100, confluence_count * 12 + max(0, rule_pass - rule_fail) * 3)
+    confidence = max(
+        10,
+        min(98, confidence + min(20, confluence_count * 4) - rule_fail * 6 - (0 if session_ok else 8)),
+    )
+
+    if action in ("BUY", "SELL") and confidence >= 86 and confluence_count >= 5:
+        signal_grade = "A+"
+    elif action in ("BUY", "SELL") and confidence >= 75 and confluence_count >= 3:
+        signal_grade = "A"
+    elif action in ("BUY", "SELL") and confidence >= 60 and confluence_count >= 2:
+        signal_grade = "B"
+    elif action in ("BUY", "SELL") and confidence >= 45:
+        signal_grade = "C"
+    else:
+        signal_grade = "D"
+
+    # Final quality gate: weak confluences or failed risk checks must not trade.
+    if action in ("BUY", "SELL") and (confidence < 45 or confluence_count < 2):
+        action = "WAIT"
+        action_kh = "រង់ចាំ (Confluence មិនគ្រប់គ្រាន់)"
+        rules.append({
+            "id": "quality_gate",
+            "title_kh": "១៣. តម្រងគុណភាពសញ្ញា (Confluence Gate)",
+            "status": "FAIL",
+            "detail_kh": f"មាន Confluence តែ {confluence_count} និង Confidence {confidence} — កុំចូល រង់ចាំសញ្ញាច្បាស់លាស់ជាងនេះ។",
+        })
+    if action in ("BUY", "SELL") and not risk_allowed:
+        action = "WAIT"
+        action_kh = "ហាមចូល (Risk Manager បដិសេធ)"
+        rules.append({
+            "id": "risk_manager_gate",
+            "title_kh": "១៤. ការគ្រប់គ្រងហានិភ័យពិត (Risk Manager)",
+            "status": "FAIL",
+            "detail_kh": "ហាមចូល — " + ("; ".join(risk_reasons[:3]) if risk_reasons else "ហានិភ័យមិនអនុញ្ញាត"),
+        })
+    if action not in ("BUY", "SELL"):
+        signal_grade = "NONE"
+
+    risk_reward_ok = action in ("BUY", "SELL") and rr_tp2 >= 1.5
+    if action in ("BUY", "SELL"):
+        recommendation_kh = (
+            f"Grade {signal_grade} • ចូល {action} ត្រង់ Entry {entry:.2f}, SL {sl:.2f}, "
+            f"TP1 {tp1:.2f}, TP2 {tp2:.2f} • Lot {lot_size:.2f} "
+            f"(ហានិភ័យ {effective_risk_pct:.1f}% = ${risk_amount:.2f})"
+        )
+    elif action == "INVALID_CRT":
+        recommendation_kh = "ហាមចូលប្រឆាំងទិសដៅ — រង់ចាំទៀនថ្មីបង្កើត CRT Range ឡើងវិញ។"
+    else:
+        recommendation_kh = f"រង់ចាំ Confluence បន្ថែម (បច្ចុប្បន្ន {confluence_count}) មុនចូលទីផ្សារ។"
+
     pattern_tag = f" | Pattern: {pattern_name}" if pattern_name != "None" else ""
 
     if action == "BUY":
@@ -1155,11 +1427,43 @@ def run_crt_ai_agent(
         "tp3": round(tp3, 2),
         "rr_tp1": rr_tp1,
         "rr_tp2": rr_tp2,
-        "risk_pct": round(risk_pct, 2),
+        "risk_pct": round(req_risk, 2),
+        "effective_risk_pct": round(effective_risk_pct, 2),
+        "risk_capped": risk_capped,
         "risk_amount": risk_amount,
+        "risk_dist": round(risk_dist, 2),
         "lot_size": lot_size,
+        "atr": round(atr, 2),
+        "ema_fast": ema_fast,
+        "ema_slow": ema_slow,
+        "rsi_14": rsi_14,
+        "trend": trend,
+        "signal_grade": signal_grade,
+        "confluence_count": confluence_count,
+        "confluence_score": confluence_score,
+        "confluences": confluences,
+        "rules_passed": rule_pass,
+        "rules_warned": rule_warn,
+        "rules_failed": rule_fail,
+        "risk_reward_ok": risk_reward_ok,
+        "order_type": "MARKET" if action in ("BUY", "SELL") else "WAIT",
         "confidence": confidence,
         "session_name": session_name,
         "summary_kh": summary_kh,
+        "recommendation_kh": recommendation_kh,
+        "analyzed_at": datetime.now(timezone.utc).isoformat(),
+        "analysis_version": "2.0",
+        "catalog_size": len(CATALOG),
+        "catalog_families": pattern_report["catalog_families"],
+        "patterns": pattern_report["detected"],
+        "pattern_count": pattern_report["detected_count"],
+        "pattern_bias": pattern_bias,
+        "chart_patterns": pattern_report["chart_patterns"],
+        "smc": pattern_report["smc"],
+        "risk_plan": risk_plan,
+        "risk_allowed": risk_allowed,
+        "risk_reasons": risk_reasons,
+        "data_source": data_source,
+        "live_data": "TradingView" in data_source,
         "rules": rules,
     }

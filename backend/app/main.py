@@ -14,6 +14,7 @@ from app.models import (
     SymbolSummary,
 )
 from app.services.crt_ai_agent import run_crt_ai_agent
+from app.services.social_intelligence import get_social_intelligence
 from app.services.market_analyzer import (
     POPULAR_SYMBOLS,
     _fetch_tradingview_candles,
@@ -76,6 +77,12 @@ async def get_market_news() -> list[dict[str, str]]:
     return await fetch_gold_news()
 
 
+@app.get("/api/social-intelligence")
+async def social_intelligence_endpoint(limit: int = 12) -> dict[str, object]:
+    """Aggregate important public info from social networks & news sources."""
+    return await get_social_intelligence(limit=limit)
+
+
 @app.get("/api/ai-agent")
 async def crt_ai_agent_endpoint(
     timeframe: str = "1H",
@@ -90,6 +97,7 @@ async def crt_ai_agent_endpoint(
         _fetch_tvc_gold_quote(),
     )
     candle_dicts: list[dict[str, object]] = []
+    source_label = "TradingView (TVC:GOLD Live)" if tv_candles else "Fallback (Yahoo/Simulated)"
     if tv_candles:
         candle_dicts = [
             {
@@ -122,6 +130,7 @@ async def crt_ai_agent_endpoint(
         balance=balance,
         risk_pct=risk_pct,
         live_price=live_price,
+        data_source=source_label,
     )
     now_ts = int(datetime.now(timezone.utc).timestamp())
     result["tv_ts"] = int(quote.get("tv_ts", now_ts)) if quote else now_ts

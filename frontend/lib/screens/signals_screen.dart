@@ -20,6 +20,7 @@ class _SignalsScreenState extends State<SignalsScreen> {
   bool _loading = true;
   bool _scanning = false;
   bool _sortByScore = false;
+  static const bool _showSmcMatrixCard = false;
   String? _timeframeState;
   String? _sensitivityState;
   Timer? _autoTimer;
@@ -408,8 +409,10 @@ class _SignalsScreenState extends State<SignalsScreen> {
           _buildAiSignalHubCard(data),
           const SizedBox(height: 10),
           _buildLiveVerdictBanner(data),
-          const SizedBox(height: 12),
-          _buildSmcMatrixCard(data.smc),
+          if (_showSmcMatrixCard) ...[
+            const SizedBox(height: 12),
+            _buildSmcMatrixCard(data.smc),
+          ],
           if (data.scalper != null) ...[
             const SizedBox(height: 12),
             GestureDetector(

@@ -595,6 +595,22 @@ class _HomeScreenState extends State<HomeScreen>
     final riskAmt = (agent['risk_amount'] as num?)?.toDouble() ?? 10.0;
     final conf = (agent['confidence'] as num?)?.toInt() ?? 50;
     final summary = (agent['summary_kh'] ?? '').toString();
+    final grade = (agent['signal_grade'] ?? 'NONE').toString();
+    final trend = (agent['trend'] ?? 'SIDEWAYS').toString();
+    final confCount = (agent['confluence_count'] as num?)?.toInt() ?? 0;
+    final effRisk = (agent['effective_risk_pct'] as num?)?.toDouble() ?? 0.0;
+    final riskCapped = agent['risk_capped'] == true;
+    final recommendation = (agent['recommendation_kh'] ?? '').toString();
+    final patterns = (agent['patterns'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final patternBias = (agent['pattern_bias'] ?? 'NEUTRAL').toString();
+    final smc = (agent['smc'] as Map<String, dynamic>? ?? <String, dynamic>{});
+    final smcDetected = (smc['detected'] as List<dynamic>? ?? []).length;
+    final riskPlan = (agent['risk_plan'] as Map<String, dynamic>? ?? <String, dynamic>{});
+    final riskAllowed = agent['risk_allowed'] == true;
+    final catalogSize = (agent['catalog_size'] as num?)?.toInt() ?? 0;
+    final dataSource = (agent['data_source'] ?? '').toString();
     final rules = (agent['rules'] as List<dynamic>? ?? [])
         .whereType<Map<String, dynamic>>()
         .toList();
@@ -802,7 +818,14 @@ class _HomeScreenState extends State<HomeScreen>
                         valueColor: AlwaysStoppedAnimation<Color>(badgeColor),
                       ),
                     ),
-                    if (sessionName.isNotEmpty || pattern != 'None') ...[
+                    if (sessionName.isNotEmpty ||
+                        pattern != 'None' ||
+                        grade != 'NONE' ||
+                        confCount > 0 ||
+                        riskCapped ||
+                        patterns.isNotEmpty ||
+                        smcDetected > 0 ||
+                        dataSource.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
@@ -812,6 +835,28 @@ class _HomeScreenState extends State<HomeScreen>
                             _agentTag(Icons.schedule_rounded, sessionName, const Color(0xFF38BDF8)),
                           if (pattern != 'None')
                             _agentTag(Icons.candlestick_chart_rounded, pattern, badgeColor),
+                          if (grade != 'NONE')
+                            _agentTag(Icons.workspace_premium_rounded, 'Grade $grade', const Color(0xFFFFB020)),
+                          if (trend != 'SIDEWAYS')
+                            _agentTag(Icons.trending_up_rounded, trend, const Color(0xFF38BDF8)),
+                          if (confCount > 0)
+                            _agentTag(Icons.auto_awesome_rounded, 'Confluence $confCount', const Color(0xFF00E676)),
+                          if (riskCapped)
+                            _agentTag(
+                              Icons.shield_rounded,
+                              'Risk ${effRisk.toStringAsFixed(1)}% (auto-cap)',
+                              const Color(0xFFFFB020),
+                            ),
+                          if (patterns.isNotEmpty)
+                            _agentTag(Icons.auto_awesome_rounded, '${patterns.length} patterns', const Color(0xFF00E676)),
+                          if (smcDetected > 0)
+                            _agentTag(Icons.account_tree_rounded, 'SMC $smcDetected', const Color(0xFF38BDF8)),
+                          if (dataSource.isNotEmpty)
+                            _agentTag(
+                              Icons.cloud_done_rounded,
+                              dataSource.length > 24 ? '${dataSource.substring(0, 24)}…' : dataSource,
+                              const Color(0xFF9E9EB0),
+                            ),
                         ],
                       ),
                     ],
@@ -884,6 +929,102 @@ class _HomeScreenState extends State<HomeScreen>
                   height: 1.45,
                 ),
               ),
+              if (recommendation.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF38BDF8).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    recommendation,
+                    style: const TextStyle(color: Color(0xFF7DD3FC), fontSize: 12, height: 1.4),
+                  ),
+                ),
+              ],
+              if (patterns.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF131B2E),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'រូបមន្តរកឃើញ • $catalogSize formulas • Bias $patternBias',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: patterns.take(10).map((p) {
+                          final name = (p['name'] ?? '').toString();
+                          final bias = (p['bias'] ?? '').toString();
+                          final color = bias == 'BULL'
+                              ? const Color(0xFF00E676)
+                              : bias == 'BEAR'
+                                  ? const Color(0xFFFF4D6D)
+                                  : const Color(0xFFFFB020);
+                          return _agentTag(Icons.candlestick_chart_rounded, name, color);
+                        }).toList(),
+                      ),
+                      if (smcDetected > 0) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'SMC: $smcDetected សញ្ញា (FVG / OB / BOS / CHoCH / Liquidity)',
+                          style: const TextStyle(color: Color(0xFF7DD3FC), fontSize: 11.5),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              if (riskPlan.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: riskAllowed
+                        ? const Color(0xFF00E676).withValues(alpha: 0.07)
+                        : const Color(0xFFFF4D6D).withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: riskAllowed
+                          ? const Color(0xFF00E676).withValues(alpha: 0.35)
+                          : const Color(0xFFFF4D6D).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        riskAllowed ? 'ហានិភ័យ: អនុញ្ញាត' : 'ហានិភ័យ: ហាមចូល',
+                        style: TextStyle(
+                          color: riskAllowed ? const Color(0xFF00E676) : const Color(0xFFFF4D6D),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        (riskPlan['recommendation_kh'] ?? '').toString(),
+                        style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.35),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               const Text(
                 'លក្ខខណ្ឌ AI Agent (if / else CRT + Risk)',
@@ -1152,13 +1293,6 @@ class _HomeScreenState extends State<HomeScreen>
         padding: const EdgeInsets.fromLTRB(14, 6, 14, 92),
         children: [
           _buildAiReactorHero(data),
-          const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () => _showAnalyzeSheet(data),
-            child: _buildAiInsightCard(data.aiInsight),
-          ),
-          const SizedBox(height: 12),
-          _buildQuickActions(data),
         ],
       ),
     );
@@ -1181,7 +1315,10 @@ class _HomeScreenState extends State<HomeScreen>
             : const Color(0xFF00FFA3));
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(0, 14, 0, 18),
+      constraints: BoxConstraints(
+        minHeight: MediaQuery.of(context).size.height - 150,
+      ),
+      padding: const EdgeInsets.fromLTRB(0, 18, 0, 18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
         gradient: const RadialGradient(
@@ -1195,237 +1332,272 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Top Premium Crown Pill
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6.5),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0A2420).withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: const Color(0xFFFFB020).withValues(alpha: 0.32),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF00FFA3).withValues(alpha: 0.12),
-                  blurRadius: 12,
-                ),
-              ],
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.workspace_premium_rounded,
-                  color: Color(0xFFFFB020),
-                  size: 16,
-                ),
-                SizedBox(width: 6),
-                Text(
-                  'Alex Netz AI • Gold Pro',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+          Column(
+            children: [
+              // Top Luxury Brand Pill
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      const Color(0xFFFFB020).withValues(alpha: 0.14),
+                      const Color(0xFF00FFA3).withValues(alpha: 0.08),
+                    ],
                   ),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: const Color(0xFFFFB020).withValues(alpha: 0.38),
+                    width: 1.1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFFFB020).withValues(alpha: 0.10),
+                      blurRadius: 16,
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Sleek 5M / 1H / 4H Timeframe Selector Pills
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: const Color(0xFF071419).withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: const Color(0xFF00FFA3).withValues(alpha: 0.22),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: ['5M', '1H', '4H'].map((tf) {
-                final active = _timeframe == tf;
-                return GestureDetector(
-                  onTap: () => _changeTimeframe(tf),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: active
-                          ? const LinearGradient(
-                              colors: [Color(0xFF00FFA3), Color(0xFF00C2FF)],
-                            )
-                          : null,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Text(
-                      tf,
-                      style: TextStyle(
-                        color: active ? Colors.black : NexusColors.textSecondary,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFFFFB020).withValues(alpha: 0.20),
+                      ),
+                      child: const Icon(
+                        Icons.auto_awesome_rounded,
+                        color: Color(0xFFFFC13B),
+                        size: 12,
                       ),
                     ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          // Centerpiece Glowing Neon Reactor Orb
-          GestureDetector(
-            onTap: () => _runAiReactorScan(data),
-            child: SizedBox(
-              width: 260,
-              height: 235,
-              child: AnimatedBuilder(
-                animation: _reactorCtrl,
-                builder: (_, __) {
-                  return CustomPaint(
-                    painter: _AiGoldReactorPainter(
-                      progress: _reactorCtrl.value,
-                      scanning: _aiScanning,
-                      accent: verdictColor,
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Alex Netz AI',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.2,
+                      ),
                     ),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _aiScanning
-                                  ? 'SCAN'
-                                  : formatNumber(livePrice, decimals: 2),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 27,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.4,
-                                shadows: [
-                                  Shadow(
-                                    color: Color(0x8800FFA3),
-                                    blurRadius: 14,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _aiScanning
-                                  ? 'កំពុងវិភាគ AI...'
-                                  : 'XAU/USD • $_timeframe',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.78),
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 1.1,
-                              ),
-                            ),
-                          ],
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFB020).withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'GOLD PRO',
+                        style: TextStyle(
+                          color: Color(0xFFFFC13B),
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.8,
                         ),
                       ),
                     ),
-                  );
-                },
+                  ],
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 4),
+              const SizedBox(height: 12),
 
-          // Curved Dark Glass Lower Panel (matching Image 1)
+              // Modern Segmented 5M / 1H / 4H Timeframe Bar
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF061018).withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: ['5M', '1H', '4H'].map((tf) {
+                    final active = _timeframe == tf;
+                    return GestureDetector(
+                      onTap: () => _changeTimeframe(tf),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: active
+                              ? const LinearGradient(
+                                  colors: [Color(0xFF00E699), Color(0xFF00B8FF)],
+                                )
+                              : null,
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: active
+                              ? [
+                                  BoxShadow(
+                                    color: const Color(0xFF00D9B5).withValues(alpha: 0.35),
+                                    blurRadius: 10,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Text(
+                          tf,
+                          style: TextStyle(
+                            color: active ? const Color(0xFF041019) : Colors.white60,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // Centerpiece Glowing Neon Plasma Orb (100% matching reference)
+              GestureDetector(
+                onTap: () => _runAiReactorScan(data),
+                child: SizedBox(
+                  width: 280,
+                  height: 255,
+                  child: AnimatedBuilder(
+                    animation: _reactorCtrl,
+                    builder: (_, __) {
+                      return CustomPaint(
+                        painter: _AiGoldReactorPainter(
+                          progress: _reactorCtrl.value,
+                          scanning: _aiScanning,
+                          accent: const Color(0xFF00FF88),
+                        ),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _aiScanning
+                                      ? 'SCAN'
+                                      : formatNumber(livePrice, decimals: 2),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.6,
+                                    shadows: [
+                                      Shadow(
+                                        color: Color(0xAA00FF88),
+                                        blurRadius: 16,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _aiScanning
+                                      ? 'កំពុងវិភាគ...'
+                                      : 'XAU/USD • $_timeframe',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.72),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+
+          // Curved Dark Lower Panel (100% matching reference)
           Container(
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-            padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
+              borderRadius: BorderRadius.circular(28),
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  const Color(0xFF0A1622).withValues(alpha: 0.88),
-                  const Color(0xFF060A15).withValues(alpha: 0.96),
+                  const Color(0xFF07151A).withValues(alpha: 0.92),
+                  const Color(0xFF050811).withValues(alpha: 0.98),
                 ],
-              ),
-              border: Border(
-                top: BorderSide(
-                  color: verdictColor.withValues(alpha: 0.22),
-                  width: 1.0,
-                ),
               ),
             ),
             child: Column(
               children: [
-                // 2-Column Live Key Levels
+                // 2-Column Clean Key Levels (no boxes, matching reference)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     _reactorMetric(
                       icon: Icons.arrow_downward_rounded,
-                      iconBg: const Color(0xFF00FFA3),
+                      iconBg: const Color(0xFF00FF88),
                       value: formatNumber(lowLevel),
                       unit: 'USD',
-                      label: 'តំបន់ទ្រទ្រង់ (Support)',
-                    ),
-                    Container(
-                      width: 1,
-                      height: 30,
-                      color: Colors.white.withValues(alpha: 0.08),
+                      label: 'Support',
                     ),
                     _reactorMetric(
                       icon: Icons.arrow_upward_rounded,
-                      iconBg: const Color(0xFFFFB020),
+                      iconBg: const Color(0xFFFF9F1C),
                       value: formatNumber(highLevel),
                       unit: 'USD',
-                      label: 'តំបន់ទប់ទល់ (Resist)',
+                      label: 'Resist',
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
 
-                // Glowing Orange Start CTA Pill
+                // Glowing Orange Start Pill Button (100% matching reference)
                 GestureDetector(
                   onTap: () => _runAiReactorScan(data),
                   child: Container(
-                    width: 215,
+                    width: 210,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(30),
                       gradient: const LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0xFFFFC13B), Color(0xFFFF7A00)],
+                        colors: [Color(0xFFFFB703), Color(0xFFFF7B00)],
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFFF8C00).withValues(alpha: 0.45),
-                          blurRadius: 20,
+                          color: const Color(0xFFFF8800).withValues(alpha: 0.50),
+                          blurRadius: 22,
                           offset: const Offset(0, 6),
                         ),
                       ],
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      _aiScanning ? 'កំពុងវិភាគ AI...' : 'ចាប់ផ្តើមវិភាគ (Start)',
+                      _aiScanning ? 'កំពុងវិភាគ...' : 'Start',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 0.4,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
 
-                // Bottom 3-Column AI Telemetry Strip
+                // Bottom 3-Column Telemetry Strip (clean, unboxed, matching reference)
                 Row(
                   children: [
                     Expanded(
@@ -1443,7 +1615,7 @@ class _HomeScreenState extends State<HomeScreen>
                         unit: '',
                         label: 'ស្ថានភាព AI',
                         icon: Icons.auto_awesome_rounded,
-                        color: verdictColor,
+                        color: const Color(0xFF00FF88),
                         isHighlight: true,
                       ),
                     ),
@@ -1473,49 +1645,56 @@ class _HomeScreenState extends State<HomeScreen>
     required String unit,
     required String label,
   }) {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: iconBg.withValues(alpha: 0.16),
-            border: Border.all(color: iconBg.withValues(alpha: 0.55)),
-          ),
-          child: Icon(icon, color: iconBg, size: 13),
-        ),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(width: 3),
-                Text(
-                  unit,
-                  style: const TextStyle(
-                    color: NexusColors.textMuted,
-                    fontSize: 9.5,
-                  ),
-                ),
-              ],
+            Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: iconBg.withValues(alpha: 0.18),
+                border: Border.all(color: iconBg.withValues(alpha: 0.55)),
+              ),
+              child: Icon(icon, color: iconBg, size: 11),
             ),
+            const SizedBox(width: 6),
             Text(
               label,
               style: const TextStyle(
-                color: NexusColors.textMuted,
+                color: Colors.white70,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              value,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              unit,
+              style: TextStyle(
+                color: iconBg.withValues(alpha: 0.85),
                 fontSize: 10,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -2456,135 +2635,114 @@ class _AiGoldReactorPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cx = size.width / 2;
-    final cy = size.height / 2 - 8;
+    final cy = size.height / 2 - 4;
     final center = Offset(cx, cy);
-    final outerR = size.width * 0.39;
-    final innerR = size.width * 0.285;
+    final outerR = size.width * 0.37;
+    final innerR = size.width * 0.215;
 
-    // 1. Lush multi-layered neon smoke/aura glow around the orb
-    final pulse = 0.92 + 0.08 * math.sin(progress * math.pi * 2);
-    final auraCenter = Offset(
-      cx + math.cos(progress * math.pi * 2) * 8,
-      cy - 12 + math.sin(progress * math.pi * 2) * 6,
-    );
-    canvas.drawCircle(
-      auraCenter,
-      outerR * 1.38 * pulse,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            accent.withValues(alpha: scanning ? 0.42 : 0.28),
-            accent.withValues(alpha: 0.09),
-            Colors.transparent,
-          ],
-          stops: const [0.35, 0.7, 1.0],
-        ).createShader(
-          Rect.fromCircle(center: auraCenter, radius: outerR * 1.38 * pulse),
-        ),
-    );
+    // 1. Lush emerald nebula smoke billowing behind top-left & top of the orb
+    final pulse = 0.94 + 0.06 * math.sin(progress * math.pi * 2);
+    for (int b = 0; b < 4; b++) {
+      final bx = cx - 20 + math.cos(progress * math.pi * 2 + b * 1.5) * 16;
+      final by = cy - 26 + math.sin(progress * math.pi * 2 + b * 1.5) * 12;
+      canvas.drawCircle(
+        Offset(bx, by),
+        outerR * (1.28 - b * 0.10) * pulse,
+        Paint()
+          ..color = accent.withValues(alpha: scanning ? 0.32 : (0.24 - b * 0.03))
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28),
+      );
+    }
 
-    // 2. Dark glossy core fill
+    // 2. Dark orb interior (covers inner smoke so smoke only glows outside)
     canvas.drawCircle(
       center,
       outerR,
       Paint()
         ..shader = const RadialGradient(
-          colors: [Color(0xFF0A2C25), Color(0xFF040D14)],
+          colors: [Color(0xFF0A2E22), Color(0xFF030A0F)],
         ).createShader(Rect.fromCircle(center: center, radius: outerR)),
     );
 
-    // 3. Smooth curved futuristic pedestal stand (matching Image 1)
+    // 3. Tight, sleek symmetric pedestal stand (matching reference 100%)
     final legPaint = Paint()
-      ..color = accent.withValues(alpha: 0.85)
+      ..color = accent.withValues(alpha: 0.90)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
 
     final leftStand = Path()
-      ..moveTo(cx - outerR * 0.80, cy + outerR * 0.56)
-      ..quadraticBezierTo(
-        cx - outerR * 0.98,
-        cy + outerR * 0.86,
-        cx - outerR * 1.04,
-        cy + outerR * 0.98,
-      )
-      ..quadraticBezierTo(
-        cx - outerR * 0.65,
-        cy + outerR * 1.05,
-        cx - outerR * 0.28,
-        cy + outerR * 0.95,
-      );
+      ..moveTo(cx - outerR * 0.72, cy + outerR * 0.68)
+      ..quadraticBezierTo(cx - outerR * 0.86, cy + outerR * 0.88, cx - outerR * 0.86, cy + outerR * 0.98)
+      ..lineTo(cx - outerR * 0.28, cy + outerR * 0.98);
     final rightStand = Path()
-      ..moveTo(cx + outerR * 0.80, cy + outerR * 0.56)
-      ..quadraticBezierTo(
-        cx + outerR * 0.98,
-        cy + outerR * 0.86,
-        cx + outerR * 1.04,
-        cy + outerR * 0.98,
-      )
-      ..quadraticBezierTo(
-        cx + outerR * 0.65,
-        cy + outerR * 1.05,
-        cx + outerR * 0.28,
-        cy + outerR * 0.95,
-      );
+      ..moveTo(cx + outerR * 0.72, cy + outerR * 0.68)
+      ..quadraticBezierTo(cx + outerR * 0.86, cy + outerR * 0.88, cx + outerR * 0.86, cy + outerR * 0.98)
+      ..lineTo(cx + outerR * 0.28, cy + outerR * 0.98);
     canvas.drawPath(leftStand, legPaint);
     canvas.drawPath(rightStand, legPaint);
 
-    // 4. Outer neon ring with soft glow
+    // 4. Outer neon green ring
     canvas.drawCircle(
       center,
       outerR,
       Paint()
-        ..color = accent.withValues(alpha: 0.35)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7)
+        ..color = accent.withValues(alpha: 0.45)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.0,
+        ..strokeWidth = 4.5,
     );
     canvas.drawCircle(
       center,
       outerR,
       Paint()
-        ..color = accent.withValues(alpha: 0.85)
+        ..color = accent
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0,
     );
 
-    // 5. Electric plasma arcs swirling between outer & inner rings
+    // 5. Electric lightning filaments crackling around inner ring
     final startAngle = progress * math.pi * 2;
-    for (int i = 0; i < 3; i++) {
-      final arcStart = startAngle + i * (math.pi * 2 / 3);
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: innerR + 9 + (i * 2)),
-        arcStart,
-        math.pi * 0.45,
-        false,
-        Paint()
-          ..color = accent.withValues(alpha: scanning ? 0.85 : 0.40)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0
-          ..strokeCap = StrokeCap.round,
+    final boltPaint = Paint()
+      ..color = accent.withValues(alpha: scanning ? 0.90 : 0.65)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+
+    for (int i = 0; i < 10; i++) {
+      final a = startAngle + (i * math.pi * 2 / 10);
+      final p1 = Offset(cx + innerR * math.cos(a), cy + innerR * math.sin(a));
+      final midR = innerR + 10 + (i % 3) * 4;
+      final p2 = Offset(
+        cx + midR * math.cos(a + 0.14),
+        cy + midR * math.sin(a + 0.14),
       );
+      final p3 = Offset(
+        cx + (midR + 9) * math.cos(a - 0.08),
+        cy + (midR + 9) * math.sin(a - 0.08),
+      );
+      final bolt = Path()..moveTo(p1.dx, p1.dy)..lineTo(p2.dx, p2.dy)..lineTo(p3.dx, p3.dy);
+      canvas.drawPath(bolt, boltPaint);
     }
 
-    // 6. White-hot inner glowing core ring
+    // 6. White-hot inner glowing ring (100% matching reference)
     canvas.drawCircle(
       center,
       innerR,
       Paint()
-        ..color = accent.withValues(alpha: 0.65)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12)
+        ..color = accent.withValues(alpha: 0.85)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 7.0,
+        ..strokeWidth = 9.0,
     );
     canvas.drawCircle(
       center,
       innerR,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.92)
+        ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2,
+        ..strokeWidth = 2.6,
     );
   }
 
